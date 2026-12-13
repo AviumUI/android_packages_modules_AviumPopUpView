@@ -120,7 +120,7 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
 
     @Override
     public boolean isShellTransitionsEnabled() {
-        return mAtms.getTransitionController().isShellTransitionsEnabled();
+        return true;
     }
 
     @Override
@@ -136,7 +136,7 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
     @Override
     public void abortCollectingTransition() {
         final TransitionController tc = mAtms.getTransitionController();
-        if (tc.isShellTransitionsEnabled() && tc.isCollecting()) {
+        if (tc.isCollecting()) {
             final Transition t = tc.getCollectingTransition();
             if (t != null) {
                 t.abort();
@@ -558,7 +558,7 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
         }
         final WindowContainer<?> wc = (WindowContainer<?>) containerObj;
         final TransitionController tc = wc.mTransitionController;
-        if (!tc.isShellTransitionsEnabled() || tc.isCollecting()) {
+        if (tc.isCollecting()) {
             return null;
         }
         final Transition transition = tc.createTransition(TRANSIT_CHANGE);
