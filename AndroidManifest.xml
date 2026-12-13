@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 The AviumUI Project
+  SPDX-License-Identifier: Apache-2.0
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.avium.popupview">
+
+    <!-- APEX does not have classes.dex; service jar is loaded via SYSTEMSERVERCLASSPATH -->
+    <application android:hasCode="false">
+        <apex-system-service
+            android:name="org.avium.server.popupview.PopUpViewSystemService"
+        />
+    </application>
+</manifest>

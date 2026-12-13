@@ -1,0 +1,101 @@
+// Copyright (C) 2026 The AviumUI Project
+// SPDX-License-Identifier: Apache-2.0
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+apex_key {
+    name: "com.avium.popupview.key",
+    public_key: "com.avium.popupview.avbpubkey",
+    private_key: "com.avium.popupview.pem",
+}
+
+android_app_certificate {
+    name: "com.avium.popupview.certificate",
+    certificate: "com.avium.popupview",
+}
+
+systemserverclasspath_fragment {
+    name: "com.avium.popupview-systemserverclasspath-fragment",
+    contents: ["service-avium-popupview"],
+    apex_available: ["com.avium.popupview"],
+}
+
+apex {
+    name: "com.avium.popupview",
+    updatable: false,
+    future_updatable: false,
+    platform_apis: true,
+    manifest: "apex_manifest.json",
+    androidManifest: "AndroidManifest.xml",
+    file_contexts: "file_contexts",
+    key: "com.avium.popupview.key",
+    certificate: ":com.avium.popupview.certificate",
+    systemserverclasspath_fragments: [
+        "com.avium.popupview-systemserverclasspath-fragment",
+    ],
+    apps: [
+        "AviumPopUpViewRes",
+    ],
+}
+
+java_library {
+    name: "service-avium-popupview",
+    srcs: [
+        "service/java/**/*.java",
+    ],
+    defaults: [
+        "framework-system-server-module-defaults",
+        "platform_service_defaults",
+    ],
+    libs: [
+        "framework",
+        "services.core",
+        "androidx.annotation_annotation",
+    ],
+    sdk_version: "core_platform",
+    apex_available: ["com.avium.popupview"],
+    installable: true,
+}
+
+android_app {
+    name: "AviumPopUpViewRes",
+    manifest: "res/AndroidManifest.xml",
+    resource_dirs: ["res/res"],
+    platform_apis: true,
+    certificate: "platform",
+    apex_available: ["com.avium.popupview"],
+    installable: true,
+}
+
+java_library {
+    name: "avium-popupview-shell",
+    srcs: [
+        "shell/java/**/*.java",
+        "shell/java/**/*.kt",
+    ],
+    libs: [
+        "framework",
+        "WindowManager-Shell",
+        "WindowManager-Shell-shared",
+        "androidx.annotation_annotation",
+    ],
+    sdk_version: "core_platform",
+    visibility: [
+        "//frameworks/base/libs/WindowManager/Shell:__subpackages__",
+        "//frameworks/base/packages/SystemUI:__subpackages__",
+    ],
+}
+
+filegroup {
+    name: "avium-popupview-shell-srcs",
+    srcs: [
+        "shell/java/org/avium/shell/popupview/**/*.java",
+    ],
+    path: "shell/java",
+    visibility: [
+        "//frameworks/base/libs/WindowManager/Shell:__subpackages__",
+        "//frameworks/base/packages/SystemUI:__subpackages__",
+    ],
+}
