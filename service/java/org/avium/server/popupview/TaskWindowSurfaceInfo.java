@@ -66,6 +66,7 @@ final class TaskWindowSurfaceInfo {
     private final Rect mWindowBoundaryGap;
 
     private boolean mHasScheduledTransitionData = false;
+    private boolean mMiniGeometryInitialized = false;
 
     private float mCornerRadius;
     private final float mPinnedWindowCornerRadius;
@@ -90,7 +91,18 @@ final class TaskWindowSurfaceInfo {
     // Last applied surface tracking for Pinned mode (commit 0f49f7e7d8)
     private int mLastSurfaceX = Integer.MIN_VALUE;
     private int mLastSurfaceY = Integer.MIN_VALUE;
+    private int mLastSurfaceWidth;
+    private int mLastSurfaceHeight;
     private float mLastSurfaceScale = -1.0f;
+
+    void invalidateSurfaceCache(String reason) {
+        mLastSurfaceX = Integer.MIN_VALUE;
+        mLastSurfaceY = Integer.MIN_VALUE;
+        mLastSurfaceWidth = 0;
+        mLastSurfaceHeight = 0;
+        mLastSurfaceScale = -1.0f;
+        PopUpViewLogger.d(TAG, "invalidateSurfaceCache: reason=" + reason + " task=" + mTask);
+    }
 
     // Drag tracking state
     private boolean mIsDragging = false;
@@ -169,6 +181,37 @@ final class TaskWindowSurfaceInfo {
 
     void setWindowCenterPosition(Point pos) {
         mWindowCenterPosition.set(pos.x, pos.y);
+        if (pos.x > 0 || pos.y > 0) {
+            mMiniGeometryInitialized = true;
+        }
+    }
+
+    boolean isMiniGeometryInitialized() {
+        return mMiniGeometryInitialized
+                && (mWindowCenterPosition.x > 0 || mWindowCenterPosition.y > 0);
+    }
+
+    void ensureMiniGeometryInitialized() {
+        if (isMiniGeometryInitialized()) {
+            return;
+        }
+        final Object dc = mBridge.getDisplayContent(mTask);
+        if (dc == null) {
+            return;
+        }
+        final Rect displayBound = new Rect();
+        mBridge.getDisplayBounds(dc, displayBound);
+        if (displayBound.isEmpty()) {
+            return;
+        }
+        final Configuration cfg = mBridge.getConfiguration(mTask);
+        final int orientation = cfg != null ? cfg.orientation : Configuration.ORIENTATION_PORTRAIT;
+        final int displayRotation = mBridge.getDisplayRotation(dc);
+        final float defaultScale = WindowResizingAlgorithm.getDefaultMiniWindowScale(
+                orientation, displayRotation);
+        setWindowSurfaceScale(defaultScale);
+        setWindowCenterPosition(new Point(displayBound.centerX(), displayBound.centerY()));
+        mCornerRadius = mMiniWindowCornerRadius;
     }
 
     Point getWindowCenterPosition() {
@@ -243,6 +286,37 @@ final class TaskWindowSurfaceInfo {
         return mWindowSurfaceScaleFactor;
     }
 
+    void updatePinnedSurfaceScaleFactor(Rect bound, Rect displayBound) {
+        if (bound == null || displayBound == null || bound.isEmpty() || displayBound.isEmpty()) {
+            mWindowSurfaceScaleFactor = 1.0f;
+            return;
+        }
+        final int availableWidth = Math.max(1,
+                displayBound.width() - mWindowBoundaryGap.left - mWindowBoundaryGap.right);
+        final int availableHeight = Math.max(1,
+                displayBound.height() - mWindowBoundaryGap.top - mWindowBoundaryGap.bottom);
+        final float widthFactor = availableWidth / (bound.width() * mWindowSurfaceScale);
+        final float heightFactor = availableHeight / (bound.height() * mWindowSurfaceScale);
+        mWindowSurfaceScaleFactor = Math.min(1.0f, Math.min(widthFactor, heightFactor));
+    }
+
+    Rect getTaskSurfaceContentBounds() {
+        final Rect bounds = new Rect();
+        mBridge.getBounds(mTask, bounds);
+        final Object topMainWindow = mBridge.getTopVisibleAppMainWindow(mTask);
+        final Rect windowFrame = new Rect();
+        if (topMainWindow == null || !mBridge.getWindowFrameIfReady(topMainWindow, windowFrame)) {
+            return bounds;
+        }
+        if ((bounds.width() > bounds.height() && windowFrame.width() < windowFrame.height())
+                || (bounds.width() < bounds.height() && windowFrame.width() > windowFrame.height())) {
+            return bounds;
+        }
+        bounds.right = bounds.left + Math.min(bounds.width(), windowFrame.width());
+        bounds.bottom = bounds.top + Math.min(bounds.height(), windowFrame.height());
+        return bounds;
+    }
+
     void resetWindowBoundaryGap() {
         mWindowBoundaryGap.setEmpty();
     }
@@ -305,27 +379,30 @@ final class TaskWindowSurfaceInfo {
             final Rect displayBound = new Rect();
             final Object dc = mBridge.getDisplayContent(mTask);
             mBridge.getDisplayBounds(dc, displayBound);
+            final boolean isPinned = WindowConfiguration.isPinnedExtWindowMode(windowingMode);
             final Point pos = new Point();
             final Rect bound = new Rect();
-            mBridge.getBounds(mTask, bound);
-            final boolean isPinned = WindowConfiguration.isPinnedExtWindowMode(windowingMode);
             if (isPinned) {
+                bound.set(getTaskSurfaceContentBounds());
+                final float realScale = getWindowSurfaceRealScale();
                 if (mIsDragging) {
                     final Point center = getWindowCenterPosition();
                     result.set(0, 0, bound.width(), bound.height());
-                    result.scale(mWindowSurfaceScale);
+                    result.scale(realScale);
                     result.offsetTo(center.x - result.width() / 2,
                             center.y - result.height() / 2);
                 } else {
                     final float verticalPosRatio = getPinnedWindowVerticalPosRatio(displayBound);
                     WindowResizingAlgorithm.getCenterByBoundaryGap(bound, displayBound,
                             getWindowBoundaryGap(), verticalPosRatio, getWindowCenterPosition(),
-                            getWindowSurfaceScale(), pos);
+                            realScale, pos);
                     result.set(0, 0, bound.width(), bound.height());
-                    result.scale(mWindowSurfaceScale);
+                    result.scale(realScale);
                     result.offsetTo(pos.x - result.width() / 2, pos.y - result.height() / 2);
                 }
             } else {
+                ensureMiniGeometryInitialized();
+                mBridge.getBounds(mTask, bound);
                 mWindowSurfaceScaleFactor = WindowResizingAlgorithm.getPositionAndScaleFactorForTask(
                         bound, displayBound, mWindowCenterPosition, mWindowSurfaceScale,
                         false, pos);
@@ -370,6 +447,7 @@ final class TaskWindowSurfaceInfo {
                 + " task=" + mTask);
 
         if (!isPopUpWindow && isPrevPopUpWindow) {
+            mMiniGeometryInitialized = false;
             resetDraggingState();
             if (mIsDockedToEdge) {
                 mIsDockedToEdge = false;
@@ -391,10 +469,7 @@ final class TaskWindowSurfaceInfo {
                 final int displayRotation = mBridge.getDisplayRotation(dc);
                 final boolean isLandscape = displayRotation == Surface.ROTATION_90
                         || displayRotation == Surface.ROTATION_270;
-                final int leftMargin = (int) (displayBound.width() * 0.15f);
-                final Point pos = isLandscape
-                        ? new Point(leftMargin, displayBound.height() / 2)
-                        : new Point(displayBound.width() / 2, displayBound.height() / 2);
+                final Point pos = new Point(displayBound.centerX(), displayBound.centerY());
                 setWindowSurfaceScale(WindowResizingAlgorithm.getDefaultMiniWindowScale(
                         orientation, displayRotation));
                 setWindowCenterPosition(pos);
@@ -403,23 +478,7 @@ final class TaskWindowSurfaceInfo {
         } else if (isPinnedWindow) {
             mCornerRadius = mPinnedWindowCornerRadius;
             if (!isPrevPopUpWindow) {
-                resetWindowBoundaryGapToOrigin();
-                final Rect displayBound = new Rect();
-                mBridge.getDisplayBounds(dc, displayBound);
-                if (!displayBound.isEmpty()) {
-                    setWindowSurfaceScale(WindowResizingAlgorithm.getDefaultPinnedWindowScale(
-                            orientation, mIsPinnedWindowSmall));
-                    final Point pos = new Point();
-                    final Rect bounds = new Rect();
-                    mBridge.getBounds(mTask, bounds);
-                    WindowResizingAlgorithm.getCenterByBoundaryGap(
-                            bounds, displayBound, getWindowBoundaryGap(),
-                            getPinnedWindowVerticalPosRatio(displayBound),
-                            getWindowCenterPosition(),
-                            getWindowSurfaceScale(), pos);
-                    setWindowCenterPosition(pos);
-                    setWindowSurfaceScaleFactor(1.0f);
-                }
+                initializePinnedWindowGeometry();
             }
         }
         if (isPopUpWindow || isPrevPopUpWindow) {
@@ -429,6 +488,29 @@ final class TaskWindowSurfaceInfo {
             }
             updateDensityIfNeed(isPrevPopUpWindow && !isPopUpWindow);
         }
+    }
+
+    void initializePinnedWindowGeometry() {
+        resetWindowBoundaryGapToOrigin();
+        final Rect displayBound = new Rect();
+        mBridge.getDisplayBounds(mBridge.getDisplayContent(mTask), displayBound);
+        if (displayBound.isEmpty()) {
+            return;
+        }
+        final Configuration cfg = mBridge.getConfiguration(mTask);
+        final int orientation = cfg != null ? cfg.orientation : Configuration.ORIENTATION_PORTRAIT;
+        setWindowSurfaceScale(WindowResizingAlgorithm.getDefaultPinnedWindowScale(
+                orientation, mIsPinnedWindowSmall));
+        final Rect bounds = new Rect();
+        mBridge.getBounds(mTask, bounds);
+        updatePinnedSurfaceScaleFactor(bounds, displayBound);
+        final Point pos = new Point();
+        WindowResizingAlgorithm.getCenterByBoundaryGap(
+                bounds, displayBound, getWindowBoundaryGap(),
+                getPinnedWindowVerticalPosRatio(displayBound), getWindowCenterPosition(),
+                getWindowSurfaceRealScale(), pos);
+        setWindowCenterPosition(pos);
+        invalidateSurfaceCache("pinned-geometry-initialized");
     }
 
     private void updateDensityIfNeed(boolean isExitPopUpView) {
@@ -496,10 +578,7 @@ final class TaskWindowSurfaceInfo {
             final int displayRotation = mBridge.getDisplayRotation(dc);
             final boolean isLandscape = displayRotation == Surface.ROTATION_90
                     || displayRotation == Surface.ROTATION_270;
-            final int leftMargin = (int) (displayBound.width() * 0.15f);
-            final Point newCenter = isLandscape
-                    ? new Point(leftMargin, displayBound.height() / 2)
-                    : new Point(displayBound.width() / 2, displayBound.height() / 2);
+            final Point newCenter = new Point(displayBound.centerX(), displayBound.centerY());
             setWindowSurfaceScale(WindowResizingAlgorithm.getDefaultMiniWindowScale(
                     orientation, displayRotation));
             setWindowCenterPosition(newCenter);
@@ -532,27 +611,32 @@ final class TaskWindowSurfaceInfo {
 
                 setWindowSurfaceScale(WindowResizingAlgorithm.getDefaultPinnedWindowScale(
                         orientation, mIsPinnedWindowSmall));
+                updatePinnedSurfaceScaleFactor(taskBounds, displayBound);
+                final float realScale = getWindowSurfaceRealScale();
                 final Point centerPos = new Point();
                 WindowResizingAlgorithm.getCenterByBoundaryGap(
                         taskBounds, displayBound, getWindowBoundaryGap(),
                         getPinnedWindowVerticalPosRatio(displayBound),
                         getWindowCenterPosition(),
-                        getWindowSurfaceScale(), centerPos);
+                        realScale, centerPos);
                 setWindowCenterPosition(centerPos);
-                setWindowSurfaceScaleFactor(1.0f);
 
+                final Rect contentBounds = getTaskSurfaceContentBounds();
                 final Rect targetSurfaceBounds = getTaskWindowSurfaceBounds();
                 final Point endPos = new Point(targetSurfaceBounds.left, targetSurfaceBounds.top);
                 mCornerRadius = mPinnedWindowCornerRadius;
 
+                invalidateSurfaceCache("rotation-changed");
                 mLastSurfaceX = endPos.x;
                 mLastSurfaceY = endPos.y;
-                mLastSurfaceScale = mWindowSurfaceScale;
+                mLastSurfaceWidth = contentBounds.width();
+                mLastSurfaceHeight = contentBounds.height();
+                mLastSurfaceScale = realScale;
 
                 mPopUpAnimationController.playRotationReflowAnimation(
-                        startPos, endPos, startScale, mWindowSurfaceScale,
+                        startPos, endPos, startScale, realScale,
                         startRadius, mCornerRadius,
-                        taskBounds.width(), taskBounds.height(), true, null);
+                        contentBounds.width(), contentBounds.height(), true, null);
             }
         }
     }
@@ -644,8 +728,12 @@ final class TaskWindowSurfaceInfo {
                 || mBridge.isTransitionControllerPlaying();
 
         if (isPopUp && !hasAnimationLeash && !mIsDragging && !isPinned) {
+            ensureMiniGeometryInitialized();
             final Rect displayBound = new Rect();
             mBridge.getDisplayBounds(mBridge.getDisplayContent(mTask), displayBound);
+            if (displayBound.isEmpty() || taskBounds.isEmpty()) {
+                return;
+            }
             final Point pos = new Point();
             mWindowSurfaceScaleFactor = WindowResizingAlgorithm.getPositionAndScaleFactorForTask(
                     taskBounds, displayBound, mWindowCenterPosition, mWindowSurfaceScale,
@@ -667,23 +755,87 @@ final class TaskWindowSurfaceInfo {
                 applyDockedSurfaceState(t, sc);
                 return;
             }
+            final Rect contentBounds = getTaskSurfaceContentBounds();
             final Rect surfaceBounds = getTaskWindowSurfaceBounds();
+            final float realScale = getWindowSurfaceRealScale();
+            if (contentBounds.isEmpty()) {
+                return;
+            }
+            // Always re-apply surface geometry because super.prepareSurfaces() can reset
+            // the Task's surface position to (0, 0). Only deduplicate overlay IPC updates.
+            applyPinnedSurfaceGeometry(t, sc, surfaceBounds, contentBounds, realScale);
             if (surfaceBounds.left != mLastSurfaceX || surfaceBounds.top != mLastSurfaceY
-                    || mLastSurfaceScale != mWindowSurfaceScale) {
-                t.setPosition(sc, surfaceBounds.left, surfaceBounds.top)
-                        .setWindowCrop(sc, taskBounds.width(), taskBounds.height())
-                        .setCornerRadius(sc, mCornerRadius)
-                        .setScale(sc, mWindowSurfaceScale, mWindowSurfaceScale)
-                        .setAlpha(sc, NORMAL_ALPHA)
-                        .show(sc);
+                    || contentBounds.width() != mLastSurfaceWidth
+                    || contentBounds.height() != mLastSurfaceHeight
+                    || mLastSurfaceScale != realScale) {
                 PinnedWindowOverlayController.getInstance().updateOverlayPosition(
                         surfaceBounds.left, surfaceBounds.top,
-                        taskBounds.width(), taskBounds.height(), mWindowSurfaceScale);
+                        contentBounds.width(), contentBounds.height(), realScale);
                 mLastSurfaceX = surfaceBounds.left;
                 mLastSurfaceY = surfaceBounds.top;
-                mLastSurfaceScale = mWindowSurfaceScale;
+                mLastSurfaceWidth = contentBounds.width();
+                mLastSurfaceHeight = contentBounds.height();
+                mLastSurfaceScale = realScale;
             }
         }
+    }
+
+    void applyPinnedSurfaceGeometryForTransition(SurfaceControl.Transaction t,
+            SurfaceControl surface) {
+        if (mIsDockedToEdge) {
+            applyDockedSurfaceState(t, surface);
+            return;
+        }
+        applyPinnedSurfaceGeometry(t, surface, getTaskWindowSurfaceBounds(),
+                getTaskSurfaceContentBounds(), getWindowSurfaceRealScale());
+    }
+
+    boolean applyPopUpSurfaceGeometryForTransition(SurfaceControl.Transaction t,
+            SurfaceControl surface) {
+        if (surface == null || !surface.isValid()) {
+            return false;
+        }
+        final int curMode = mBridge.getWindowingMode(mTask);
+        if (WindowConfiguration.isPinnedExtWindowMode(curMode)) {
+            applyPinnedSurfaceGeometryForTransition(t, surface);
+            return true;
+        }
+        if (WindowConfiguration.isMiniExtWindowMode(curMode)) {
+            ensureMiniGeometryInitialized();
+            final Rect displayBound = new Rect();
+            mBridge.getDisplayBounds(mBridge.getDisplayContent(mTask), displayBound);
+            final Rect taskBounds = new Rect();
+            mBridge.getBounds(mTask, taskBounds);
+            if (displayBound.isEmpty() || taskBounds.isEmpty()) {
+                return false;
+            }
+            final Point pos = new Point();
+            mWindowSurfaceScaleFactor = WindowResizingAlgorithm.getPositionAndScaleFactorForTask(
+                    taskBounds, displayBound, mWindowCenterPosition, mWindowSurfaceScale,
+                    false, pos);
+            final float realScale = getWindowSurfaceRealScale();
+            t.setPosition(surface, pos.x, pos.y)
+                    .setWindowCrop(surface, taskBounds.width(), taskBounds.height())
+                    .setCornerRadius(surface, mCornerRadius)
+                    .setScale(surface, realScale, realScale)
+                    .setAlpha(surface, mIsDockedToEdge ? DOCKED_ALPHA : NORMAL_ALPHA)
+                    .show(surface);
+            mLastSurfaceX = pos.x;
+            mLastSurfaceY = pos.y;
+            mLastSurfaceScale = realScale;
+            return true;
+        }
+        return false;
+    }
+
+    private void applyPinnedSurfaceGeometry(SurfaceControl.Transaction t, SurfaceControl surface,
+            Rect surfaceBounds, Rect contentBounds, float scale) {
+        t.setPosition(surface, surfaceBounds.left, surfaceBounds.top)
+                .setWindowCrop(surface, contentBounds.width(), contentBounds.height())
+                .setCornerRadius(surface, mCornerRadius)
+                .setScale(surface, scale, scale)
+                .setAlpha(surface, mIsDockedToEdge ? DOCKED_ALPHA : NORMAL_ALPHA)
+                .show(surface);
     }
 
     private void applyDockedSurfaceState(SurfaceControl.Transaction t, SurfaceControl sc) {
@@ -693,10 +845,10 @@ final class TaskWindowSurfaceInfo {
         if (!mOriginalBoundsBeforeDock.isEmpty()) {
             bounds.set(mOriginalBoundsBeforeDock);
         } else {
-            mBridge.getBounds(mTask, bounds);
+            bounds.set(getTaskSurfaceContentBounds());
         }
         final float realScale = mOriginalScaleBeforeDock > 0.0f
-                ? mOriginalScaleBeforeDock : mWindowSurfaceScale;
+                ? mOriginalScaleBeforeDock : getWindowSurfaceRealScale();
         if (displayBound.isEmpty() || bounds.isEmpty() || realScale <= 0.0f) {
             return;
         }
@@ -738,6 +890,7 @@ final class TaskWindowSurfaceInfo {
                         info.getWindowSurfaceScale(), false, outPos);
                 return info.getWindowSurfaceScale();
             } else {
+                info.ensureMiniGeometryInitialized();
                 info.setWindowSurfaceScaleFactor(
                         WindowResizingAlgorithm.getPositionAndScaleFactorForTask(
                                 bound, displayBound, info.getWindowCenterPosition(),
@@ -764,12 +917,20 @@ final class TaskWindowSurfaceInfo {
             @Nullable Rect freezeBounds) {
         mTransitionData.startScale =
                 computePositionAndScaleForTransition(freezeInfo, mTransitionData.startPos);
-        mTransitionData.endScale =
-                computePositionAndScaleForTransition(this, mTransitionData.endPos);
+        if (WindowConfiguration.isPinnedExtWindowMode(mBridge.getWindowingMode(mTask))) {
+            final Rect surfaceBounds = getTaskWindowSurfaceBounds();
+            final Rect contentBounds = getTaskSurfaceContentBounds();
+            mTransitionData.endPos.set(surfaceBounds.left, surfaceBounds.top);
+            mTransitionData.endScale = getWindowSurfaceRealScale();
+            mTransitionData.windowCrop.set(0, 0, contentBounds.width(), contentBounds.height());
+        } else {
+            mTransitionData.endScale =
+                    computePositionAndScaleForTransition(this, mTransitionData.endPos);
+            mBridge.getBounds(mTask, mTransitionData.windowCrop);
+        }
         mTransitionData.startCornerRadius = computeCornerRadiusForTransition(freezeInfo);
         mTransitionData.endCornerRadius = computeCornerRadiusForTransition(this);
         mTransitionData.appBounds.set(0, 0, displayInfo.appWidth, displayInfo.appHeight);
-        mBridge.getBounds(mTask, mTransitionData.windowCrop);
         if (freezeBounds != null && !freezeBounds.isEmpty()) {
             mTransitionData.startDragBounds.set(freezeBounds);
         } else {
@@ -893,7 +1054,7 @@ final class TaskWindowSurfaceInfo {
         final int newTop = (int) (mDragStartTop + dy);
         final boolean isPinned = WindowConfiguration.isPinnedExtWindowMode(
                 mBridge.getWindowingMode(mTask));
-        final float scale = isPinned ? mWindowSurfaceScale : getWindowSurfaceRealScale();
+        final float scale = getWindowSurfaceRealScale();
 
         final SurfaceControl sc = mBridge.getSurfaceControl(mTask);
         if (sc != null && sc.isValid()) {
@@ -902,17 +1063,21 @@ final class TaskWindowSurfaceInfo {
                     .setScale(sc, scale, scale)
                     .apply();
         }
-        final Rect taskBounds = new Rect();
-        mBridge.getBounds(mTask, taskBounds);
-        final int scaledWidth = (int) (taskBounds.width() * scale);
-        final int scaledHeight = (int) (taskBounds.height() * scale);
+        final Rect contentBounds = new Rect();
+        if (isPinned) {
+            contentBounds.set(getTaskSurfaceContentBounds());
+        } else {
+            mBridge.getBounds(mTask, contentBounds);
+        }
+        final int scaledWidth = (int) (contentBounds.width() * scale);
+        final int scaledHeight = (int) (contentBounds.height() * scale);
         mWindowCenterPosition.set(newLeft + scaledWidth / 2, newTop + scaledHeight / 2);
         if (isPinned) {
             final Rect displayBound = new Rect();
             mBridge.getDisplayBounds(mBridge.getDisplayContent(mTask), displayBound);
             setPinnedWindowVerticalPosRatio(mWindowCenterPosition, displayBound, true);
             PinnedWindowOverlayController.getInstance().updateOverlayPosition(
-                    newLeft, newTop, taskBounds.width(), taskBounds.height(), scale);
+                    newLeft, newTop, contentBounds.width(), contentBounds.height(), scale);
         }
     }
 
@@ -942,10 +1107,14 @@ final class TaskWindowSurfaceInfo {
                 surfaceBounds.top + surfaceBounds.height() / 2);
 
         final float winScale = getWindowSurfaceScale();
-        final Rect bounds = new Rect();
-        mBridge.getBounds(mTask, bounds);
         final boolean isPinned = WindowConfiguration.isPinnedExtWindowMode(
                 mBridge.getWindowingMode(mTask));
+        final Rect bounds = new Rect();
+        if (isPinned) {
+            bounds.set(getTaskSurfaceContentBounds());
+        } else {
+            mBridge.getBounds(mTask, bounds);
+        }
 
         if (isPinned) {
             setPinnedWindowVerticalPosRatio(currentCenterPos, displayBound, true);
@@ -965,16 +1134,16 @@ final class TaskWindowSurfaceInfo {
         setWindowBoundaryGap(
                 boundaryGap.left, boundaryGap.top, boundaryGap.right, boundaryGap.bottom);
 
+        final float realScale = getWindowSurfaceRealScale();
         final Point endPos = new Point();
         WindowResizingAlgorithm.getCenterByBoundaryGap(bounds, displayBound, boundaryGap,
-                getPinnedWindowVerticalPosRatio(displayBound), currentCenterPos, winScale, endPos);
+                getPinnedWindowVerticalPosRatio(displayBound), currentCenterPos,
+                isPinned ? realScale : winScale, endPos);
 
         setWindowCenterPosition(endPos);
         if (isPinned) {
             setPinnedWindowVerticalPosRatio(endPos, displayBound, true);
         }
-
-        final float realScale = isPinned ? mWindowSurfaceScale : getWindowSurfaceRealScale();
         endPos.x -= (int) (bounds.width() * realScale / 2);
         endPos.y -= (int) (bounds.height() * realScale / 2);
 
@@ -1010,14 +1179,13 @@ final class TaskWindowSurfaceInfo {
         mIsDockedLeft = toLeft;
         mIsDockedToEdge = true;
 
-        final Rect taskBounds = new Rect();
-        mBridge.getBounds(mTask, taskBounds);
+        final Rect taskBounds = getTaskSurfaceContentBounds();
         mOriginalBoundsBeforeDock.set(taskBounds);
-        mOriginalScaleBeforeDock = getWindowSurfaceScale();
+        mOriginalScaleBeforeDock = getWindowSurfaceRealScale();
         mOriginalAlphaBeforeDock = NORMAL_ALPHA;
         mOriginalCornerRadiusBeforeDock = getCornerRadius();
 
-        final float realScale = mWindowSurfaceScale;
+        final float realScale = mOriginalScaleBeforeDock;
         final int windowWidth = (int) (taskBounds.width() * realScale);
         final int windowHeight = (int) (taskBounds.height() * realScale);
         final int visibleWidth = Math.max(1, (int) (displayBound.width() * DOCKED_WIDTH_RATIO));
@@ -1140,7 +1308,9 @@ final class TaskWindowSurfaceInfo {
     void toggleResize() {
         final Rect startSurfaceBounds = getTaskWindowSurfaceBounds();
         final Point startPos = new Point(startSurfaceBounds.left, startSurfaceBounds.top);
-        final float startScale = mWindowSurfaceScale;
+        final boolean isPinned = WindowConfiguration.isPinnedExtWindowMode(
+                mBridge.getWindowingMode(mTask));
+        final float startScale = isPinned ? getWindowSurfaceRealScale() : mWindowSurfaceScale;
 
         final boolean isCurrentlySmall = isPinnedWindowSmall();
         final Configuration cfg = mBridge.getConfiguration(mTask);
@@ -1155,24 +1325,29 @@ final class TaskWindowSurfaceInfo {
         final Rect displayBound = new Rect();
         mBridge.getDisplayBounds(mBridge.getDisplayContent(mTask), displayBound);
 
-        if (WindowConfiguration.isPinnedExtWindowMode(mBridge.getWindowingMode(mTask))) {
+        if (isPinned) {
+            updatePinnedSurfaceScaleFactor(bounds, displayBound);
             final Point pos = new Point();
             WindowResizingAlgorithm.getCenterByBoundaryGap(
                     bounds, displayBound, getWindowBoundaryGap(),
                     getPinnedWindowVerticalPosRatio(displayBound),
-                    getWindowCenterPosition(), newScale, pos);
+                    getWindowCenterPosition(), getWindowSurfaceRealScale(), pos);
             setWindowCenterPosition(pos);
             setPinnedWindowVerticalPosRatio(pos, displayBound, true);
         }
 
+        final float endScale = isPinned ? getWindowSurfaceRealScale() : newScale;
+        final Rect contentBounds = isPinned ? getTaskSurfaceContentBounds() : bounds;
         final Rect endSurfaceBounds = getTaskWindowSurfaceBounds();
         final Point endPos = new Point(endSurfaceBounds.left, endSurfaceBounds.top);
         mLastSurfaceX = endPos.x;
         mLastSurfaceY = endPos.y;
-        mLastSurfaceScale = newScale;
+        mLastSurfaceWidth = contentBounds.width();
+        mLastSurfaceHeight = contentBounds.height();
+        mLastSurfaceScale = endScale;
 
         mPopUpAnimationController.playToggleResizeWindowAnimation(
-                startPos, endPos, startScale, newScale, null);
+                startPos, endPos, startScale, endScale, null);
 
         PopUpViewLogger.d(TAG, "toggleResize (animated): "
                 + (isCurrentlySmall ? "small->large" : "large->small")

@@ -31,6 +31,8 @@ import android.view.Choreographer;
 import android.view.SurfaceControl;
 import android.window.TransitionInfo;
 
+import com.android.wm.shell.shared.TransitionUtil;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -179,8 +181,8 @@ final class PopUpViewTransitionAnimationRunner {
             @NonNull TransitionInfo info, @NonNull SurfaceControl.Transaction startT) {
         final List<PopUpViewTransitionAnimationAdapter> adapters = new ArrayList<>();
         for (TransitionInfo.Change change : info.getChanges()) {
-            final int flags = change.getFlags();
-            final boolean hasPopUpFlag = (flags & FLAG_POP_UP_VIEW) != 0;
+            final int popUpFlags = change.getPopUpViewFlags();
+            final boolean hasPopUpFlag = (popUpFlags & FLAG_POP_UP_VIEW) != 0;
             final boolean isPopUpTask = change.getTaskInfo() != null
                     && WindowConfiguration.isPopUpWindowMode(
                             change.getTaskInfo().getWindowingMode());
@@ -190,6 +192,8 @@ final class PopUpViewTransitionAnimationRunner {
 
             final int mode = change.getMode();
             final LiveFrame liveStart = consumeInterruptedFrame(change);
+            final TransitionInfo.Root root = TransitionUtil.getRootFor(change, info);
+            final Point rootOffset = root != null ? root.getOffset() : null;
 
             if (mode == TRANSIT_OPEN || mode == TRANSIT_TO_FRONT) {
                 if (DEBUG_POP_UP) {
@@ -198,8 +202,8 @@ final class PopUpViewTransitionAnimationRunner {
                 final PopUpViewTransitionAnimationSpec.BuiltAnimation built =
                         mAnimationSpec.createEntryAnimation(change, liveStart);
                 adapters.add(new PopUpViewTransitionAnimationAdapter(
-                        built.animation, change, built.cornerInterpolator, built.cornerDuration,
-                        built.startCornerRadius, built.endCornerRadius));
+                        built.animation, change, rootOffset, built.cornerInterpolator,
+                        built.cornerDuration, built.startCornerRadius, built.endCornerRadius));
             } else if (mode == TRANSIT_CLOSE || mode == TRANSIT_TO_BACK) {
                 if (DEBUG_POP_UP) {
                     Slog.d(TAG, "createAnimationAdapters: exit animation mode=" + mode);
@@ -207,19 +211,19 @@ final class PopUpViewTransitionAnimationRunner {
                 final PopUpViewTransitionAnimationSpec.BuiltAnimation built =
                         mAnimationSpec.createFadeOutAnimation(change, liveStart);
                 adapters.add(new PopUpViewTransitionAnimationAdapter(
-                        built.animation, change, built.cornerInterpolator, built.cornerDuration,
-                        built.startCornerRadius, built.endCornerRadius));
+                        built.animation, change, rootOffset, built.cornerInterpolator,
+                        built.cornerDuration, built.startCornerRadius, built.endCornerRadius));
             } else if (mode == TRANSIT_CHANGE) {
-                if ((flags & FLAG_LAUNCH_POP_UP_VIEW_FROM_RECENTS) != 0) {
+                if ((popUpFlags & FLAG_LAUNCH_POP_UP_VIEW_FROM_RECENTS) != 0) {
                     if (DEBUG_POP_UP) {
                         Slog.d(TAG, "createAnimationAdapters: launch from recents");
                     }
                     final PopUpViewTransitionAnimationSpec.BuiltAnimation built =
                             mAnimationSpec.createLaunchFromRecentsAnimation(change, liveStart);
                     adapters.add(new PopUpViewTransitionAnimationAdapter(
-                            built.animation, change, built.cornerInterpolator, built.cornerDuration,
-                            built.startCornerRadius, built.endCornerRadius));
-                } else if ((flags & FLAG_EXIT_POP_UP_VIEW_BY_DRAG) != 0) {
+                            built.animation, change, rootOffset, built.cornerInterpolator,
+                            built.cornerDuration, built.startCornerRadius, built.endCornerRadius));
+                } else if ((popUpFlags & FLAG_EXIT_POP_UP_VIEW_BY_DRAG) != 0) {
                     if (DEBUG_POP_UP) {
                         Slog.d(TAG, "createAnimationAdapters: exit by drag");
                     }
@@ -232,8 +236,8 @@ final class PopUpViewTransitionAnimationRunner {
                     final PopUpViewTransitionAnimationSpec.BuiltAnimation built =
                             mAnimationSpec.createModeChangeAnimation(change, liveStart);
                     adapters.add(new PopUpViewTransitionAnimationAdapter(
-                            built.animation, change, built.cornerInterpolator, built.cornerDuration,
-                            built.startCornerRadius, built.endCornerRadius));
+                            built.animation, change, rootOffset, built.cornerInterpolator,
+                            built.cornerDuration, built.startCornerRadius, built.endCornerRadius));
                 }
             }
         }
