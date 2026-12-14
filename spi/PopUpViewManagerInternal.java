@@ -267,6 +267,15 @@ public interface PopUpViewManagerInternal {
 
     default void onFinishTransition() {}
 
+    default boolean applyPinnedSurfaceGeometryForTransition(
+            @NonNull Object task,
+            int prevWindowingMode,
+            int changeMode,
+            @NonNull SurfaceControl.Transaction t,
+            @NonNull SurfaceControl targetLeash) {
+        return false;
+    }
+
     /** Zero-overhead default no-op implementation used when the APEX is not installed. */
     PopUpViewManagerInternal NO_OP = new PopUpViewManagerInternal() {};
 }

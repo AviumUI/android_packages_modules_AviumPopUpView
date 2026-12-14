@@ -154,6 +154,12 @@ public interface PopUpViewWmBridge {
 
     void setBounds(@NonNull Object task, @Nullable Rect bounds);
 
+    void setBoundsUnchecked(@NonNull Object task, @NonNull Rect bounds);
+
+    boolean isRootTask(@Nullable Object task);
+
+    boolean getWindowFrameIfReady(@Nullable Object windowState, @NonNull Rect outFrame);
+
     void setWindowingMode(@NonNull Object task, int windowingMode);
 
     void setAlwaysOnTop(@NonNull Object task, boolean alwaysOnTop);

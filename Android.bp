@@ -29,7 +29,7 @@ apex {
     platform_apis: true,
     manifest: "apex_manifest.json",
     androidManifest: "AndroidManifest.xml",
-    file_contexts: "file_contexts",
+    file_contexts: ":com.avium.popupview-file_contexts",
     key: "com.avium.popupview.key",
     certificate: ":com.avium.popupview.certificate",
     systemserverclasspath_fragments: [

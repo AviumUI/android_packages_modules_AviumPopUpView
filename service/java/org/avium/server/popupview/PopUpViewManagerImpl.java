@@ -10,6 +10,8 @@ import android.annotation.Nullable;
 import android.app.ActivityOptions;
 import android.view.IWindow;
 import android.view.InsetsState;
+import static android.view.WindowManager.TRANSIT_TO_FRONT;
+
 import android.view.SurfaceControl;
 import android.window.TransitionInfo;
 
@@ -283,5 +285,24 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
     @Override
     public void onFinishTransition() {
         mController.notifyFinishTransition();
+    }
+
+    @Override
+    public boolean applyPinnedSurfaceGeometryForTransition(
+            @NonNull Object task,
+            int prevWindowingMode,
+            int changeMode,
+            @NonNull SurfaceControl.Transaction t,
+            @NonNull SurfaceControl targetLeash) {
+        if (changeMode != TRANSIT_TO_FRONT) {
+            return false;
+        }
+        final TaskPopUpState state = TaskPopUpState.get(mBridge, task);
+        final TaskWindowSurfaceInfo surfaceInfo = state != null ? state.getSurfaceInfo() : null;
+        if (surfaceInfo == null) {
+            return false;
+        }
+        surfaceInfo.applyPinnedSurfaceGeometryForTransition(t, targetLeash);
+        return true;
     }
 }
