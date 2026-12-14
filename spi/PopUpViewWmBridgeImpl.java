@@ -120,7 +120,7 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
 
     @Override
     public boolean isShellTransitionsEnabled() {
-        return mAtms.getTransitionController().isShellTransitionsEnabled();
+        return true;
     }
 
     @Override
@@ -136,7 +136,7 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
     @Override
     public void abortCollectingTransition() {
         final TransitionController tc = mAtms.getTransitionController();
-        if (tc.isShellTransitionsEnabled() && tc.isCollecting()) {
+        if (tc.isCollecting()) {
             final Transition t = tc.getCollectingTransition();
             if (t != null) {
                 t.abort();
@@ -418,6 +418,34 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
     }
 
     @Override
+    public void setBoundsUnchecked(@NonNull Object task, @NonNull Rect bounds) {
+        if (task instanceof Task) {
+            ((Task) task).setBoundsUnchecked(bounds);
+        }
+    }
+
+    @Override
+    public boolean isRootTask(@Nullable Object task) {
+        return task instanceof Task && ((Task) task).isRootTask();
+    }
+
+    @Override
+    public boolean getWindowFrameIfReady(@Nullable Object windowState, @NonNull Rect outFrame) {
+        if (windowState instanceof WindowState) {
+            final WindowState ws = (WindowState) windowState;
+            if (ws.mHaveFrame) {
+                final Rect frame = ws.getFrame();
+                if (!frame.isEmpty()) {
+                    outFrame.set(frame);
+                    return true;
+                }
+            }
+        }
+        outFrame.setEmpty();
+        return false;
+    }
+
+    @Override
     public void setWindowingMode(@NonNull Object taskObj, int windowingMode) {
         if (taskObj instanceof Task) {
             ((Task) taskObj).setWindowingMode(windowingMode);
@@ -558,7 +586,7 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
         }
         final WindowContainer<?> wc = (WindowContainer<?>) containerObj;
         final TransitionController tc = wc.mTransitionController;
-        if (!tc.isShellTransitionsEnabled() || tc.isCollecting()) {
+        if (tc.isCollecting()) {
             return null;
         }
         final Transition transition = tc.createTransition(TRANSIT_CHANGE);

@@ -177,11 +177,11 @@ public class PopUpViewTransitionHandler implements Transitions.TransitionHandler
 
         boolean hasPopUpTarget = false;
         for (TransitionInfo.Change change : info.getChanges()) {
-            final int changeFlags = change.getFlags();
-            if ((changeFlags & FLAG_EXIT_POP_UP_VIEW_DISPLAY_ROTATION) != 0) {
+            final int popUpFlags = change.getPopUpViewFlags();
+            if ((popUpFlags & FLAG_EXIT_POP_UP_VIEW_DISPLAY_ROTATION) != 0) {
                 return false;
             }
-            if ((changeFlags & FLAG_POP_UP_VIEW) != 0) {
+            if ((popUpFlags & FLAG_POP_UP_VIEW) != 0) {
                 hasPopUpTarget = true;
             } else if (change.getTaskInfo() != null
                     && WindowConfiguration.isPopUpWindowMode(

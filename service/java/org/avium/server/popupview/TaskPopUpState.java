@@ -194,7 +194,9 @@ final class TaskPopUpState {
             return null;
         }
         if (info.hasScheduledTransitionData()) {
-            return info.getTransitionData();
+            final TransitionData scheduled = info.getTransitionData();
+            info.clearScheduledTransitionData();
+            return scheduled;
         }
         // Populate live Pop-Up View geometry for TRANSIT_OPEN / TO_FRONT / CLOSE / TO_BACK
         // so WMShell PopUpViewTransitionHandler can animate entry/exit smoothly.

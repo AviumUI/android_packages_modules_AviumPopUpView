@@ -24,7 +24,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewPropertyAnimator;
 import android.view.WindowManager;
-import android.view.WindowManager.LayoutParams;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -56,7 +55,7 @@ final class PinnedWindowDismissView extends FrameLayout {
     private boolean mIsVisible = false;
     private Handler mHandler;
     private ViewPropertyAnimator mCurrentAnimation;
-    private LayoutParams mWmLayoutParams;
+    private WindowManager.LayoutParams mWmLayoutParams;
 
     PinnedWindowDismissView(Context uiContext) {
         super(uiContext);
@@ -90,8 +89,8 @@ final class PinnedWindowDismissView extends FrameLayout {
             return;
         }
         mHandler = new Handler(looper);
-        mWmLayoutParams = new LayoutParams(
-                LayoutParams.MATCH_PARENT,
+        mWmLayoutParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
                 mDismissThresholdY,
                 TYPE_PINNED_WINDOW_DISMISS_HINT,
                 FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL | FLAG_LAYOUT_NO_LIMITS,

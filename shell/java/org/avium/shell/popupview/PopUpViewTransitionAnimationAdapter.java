@@ -6,7 +6,13 @@
 
 package org.avium.shell.popupview;
 
+import static android.view.WindowManager.TRANSIT_CHANGE;
+import static android.window.TransitionInfo.FLAG_LAUNCH_POP_UP_VIEW_FROM_RECENTS;
+
 import static org.avium.shell.popupview.PopUpViewTransitionHandler.DEBUG_POP_UP;
+
+import android.app.ActivityManager.RunningTaskInfo;
+import android.app.WindowConfiguration;
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -33,6 +39,7 @@ class PopUpViewTransitionAnimationAdapter {
     private static final Interpolator FALLBACK_INTERPOLATOR = new LinearInterpolator();
 
     final Point mContentRelOffset = new Point();
+    final Point mRootOffset = new Point();
     final Rect mRect = new Rect();
     final Transformation mTransformation = new Transformation();
     final float[] mMatrix = new float[9];
@@ -58,11 +65,12 @@ class PopUpViewTransitionAnimationAdapter {
     PopUpViewTransitionAnimationAdapter(
             @NonNull Animation animation,
             @NonNull Change change,
+            @Nullable Point rootOffset,
             @Nullable Interpolator cornerInterpolator,
             long cornerDuration,
             float startCornerRadius,
             float endCornerRadius) {
-        this(animation, change, change.getLeash(), false,
+        this(animation, change, change.getLeash(), false, rootOffset,
                 cornerInterpolator, cornerDuration, startCornerRadius, endCornerRadius);
     }
 
@@ -75,10 +83,27 @@ class PopUpViewTransitionAnimationAdapter {
             long cornerDuration,
             float startCornerRadius,
             float endCornerRadius) {
+        this(animation, change, leash, hasSnapshot, null,
+                cornerInterpolator, cornerDuration, startCornerRadius, endCornerRadius);
+    }
+
+    PopUpViewTransitionAnimationAdapter(
+            @NonNull Animation animation,
+            @NonNull Change change,
+            @NonNull SurfaceControl leash,
+            boolean hasSnapshot,
+            @Nullable Point rootOffset,
+            @Nullable Interpolator cornerInterpolator,
+            long cornerDuration,
+            float startCornerRadius,
+            float endCornerRadius) {
         mAnimation = animation;
         mChange = change;
         mLeash = leash;
         mHasSnapshot = hasSnapshot;
+        if (rootOffset != null) {
+            mRootOffset.set(rootOffset.x, rootOffset.y);
+        }
         mCornerInterpolator =
                 cornerInterpolator != null ? cornerInterpolator : FALLBACK_INTERPOLATOR;
         mCornerDuration = cornerDuration;
@@ -128,6 +153,9 @@ class PopUpViewTransitionAnimationAdapter {
     }
 
     protected float computeCornerRadius(long currentPlayTime) {
+        if (mChange.hasPopUpViewFlags(FLAG_LAUNCH_POP_UP_VIEW_FROM_RECENTS)) {
+            return Math.max(0.0f, mEndCornerRadius);
+        }
         if (mCornerDuration <= 0L) {
             return mEndCornerRadius;
         }
@@ -151,18 +179,33 @@ class PopUpViewTransitionAnimationAdapter {
         if (!mLeash.isValid()) {
             return;
         }
+        final float radius = computeCornerRadius(currentPlayTime);
+        recordLiveFrame(radius);
+        // Compensate for TransitionInfo.Root offset while leash is reparented under transition root.
+        if (mRootOffset.x != 0 || mRootOffset.y != 0) {
+            mTransformation.getMatrix().postTranslate(-mRootOffset.x, -mRootOffset.y);
+        }
         t.setMatrix(mLeash, mTransformation.getMatrix(), mMatrix);
         t.setAlpha(mLeash, mTransformation.getAlpha());
-
-        final float radius = computeCornerRadius(currentPlayTime);
         t.setCornerRadius(mLeash, radius);
         if (!mChange.mPopUpView.mWindowCrop.isEmpty()) {
             t.setWindowCrop(mLeash, mChange.mPopUpView.mWindowCrop);
         }
-        recordLiveFrame(radius);
     }
 
     void onAnimationEnd(@NonNull SurfaceControl.Transaction t) {
+        final RunningTaskInfo task = mChange.getTaskInfo();
+        if (task != null && WindowConfiguration.isPopUpWindowMode(task.getWindowingMode())) {
+            // Transition.buildFinishTransaction() reparents targetLeash back to origParent
+            // and applies exact live Pop-Up View geometry via applyPopUpSurfaceGeometryForTransition().
+            return;
+        }
+        if (mChange.getMode() == TRANSIT_CHANGE && task != null
+                && !WindowConfiguration.isPopUpWindowMode(task.getWindowingMode())) {
+            // The WM finish transaction has the final transform and crop after rotation.
+            return;
+        }
+        mRootOffset.set(0, 0);
         onAnimationUpdate(t, getDurationHint());
     }
 
