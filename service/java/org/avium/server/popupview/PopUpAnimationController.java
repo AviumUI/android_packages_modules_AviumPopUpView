@@ -74,6 +74,7 @@ final class PopUpAnimationController {
     private ValueAnimator mToggleResizeAnimator;
     private ValueAnimator mWindowExitAnimator;
     private ValueAnimator mDockAnimator;
+    private ValueAnimator mResizeAnimator;
     private ValueAnimator mRotationReflowAnimator;
 
     private Point mStartPos;
@@ -113,7 +114,11 @@ final class PopUpAnimationController {
         mFrameCrossOverCallback = frameTimeNanos -> startCrossOverAnimation();
         mFrameRotationReflowCallback = frameTimeNanos -> startRotationReflowAnimation();
         mFrameCancelCallback = frameTimeNanos -> {
-            if (isAnimating()) {
+            final boolean shouldCancel;
+            synchronized (mCancelLock) {
+                shouldCancel = mIsCancelling || isAnimating();
+            }
+            if (shouldCancel) {
                 PopUpViewLogger.d(TAG, "cancelAnimation()");
                 if (mSpringAnimationX != null) {
                     mSpringAnimationX.cancel();
@@ -132,6 +137,9 @@ final class PopUpAnimationController {
                 }
                 if (mDockAnimator != null) {
                     mDockAnimator.cancel();
+                }
+                if (mResizeAnimator != null) {
+                    mResizeAnimator.cancel();
                 }
                 if (mRotationReflowAnimator != null) {
                     mRotationReflowAnimator.cancel();
@@ -185,15 +193,19 @@ final class PopUpAnimationController {
     }
 
     private void scheduleApplyTransaction() {
-        if (!mApplyScheduled && mFrameTransaction != null && mChoreographer != null) {
-            mChoreographer.postCallback(Choreographer.CALLBACK_TRAVERSAL,
-                    () -> {
-                        if (mFrameTransaction != null) {
-                            mFrameTransaction.apply();
-                        }
-                        mApplyScheduled = false;
-                    }, null);
-            mApplyScheduled = true;
+        synchronized (mLock) {
+            if (!mApplyScheduled && mFrameTransaction != null && mChoreographer != null) {
+                mChoreographer.postCallback(Choreographer.CALLBACK_TRAVERSAL,
+                        () -> {
+                            synchronized (mLock) {
+                                if (mFrameTransaction != null) {
+                                    mFrameTransaction.apply();
+                                }
+                                mApplyScheduled = false;
+                            }
+                        }, null);
+                mApplyScheduled = true;
+            }
         }
     }
 
@@ -593,7 +605,15 @@ final class PopUpAnimationController {
         });
         windowScaleAnimator.setDuration(ANIMATION_SCALE_DURATION);
         windowScaleAnimator.setInterpolator(new AccelerateDecelerateInterpolator());
-        windowScaleAnimator.start();
+        if (mChoreographer != null) {
+            mChoreographer.postFrameCallback(frameTimeNanos -> {
+                mResizeAnimator = windowScaleAnimator;
+                windowScaleAnimator.start();
+            });
+        } else {
+            mResizeAnimator = windowScaleAnimator;
+            windowScaleAnimator.start();
+        }
     }
 
     void playSpringAnimation(Point startPos, Point endPos,
@@ -810,7 +830,12 @@ final class PopUpAnimationController {
         });
         mDockAnimator.setDuration(250L);
         mDockAnimator.setInterpolator(new AccelerateDecelerateInterpolator());
-        mDockAnimator.start();
+        final ValueAnimator dockAnim = mDockAnimator;
+        if (mChoreographer != null) {
+            mChoreographer.postFrameCallback(frameTimeNanos -> dockAnim.start());
+        } else {
+            dockAnim.start();
+        }
     }
 
     void playRestoreAnimation(int startX, int startY, int endX, int endY,
@@ -868,7 +893,12 @@ final class PopUpAnimationController {
         });
         mDockAnimator.setDuration(300L);
         mDockAnimator.setInterpolator(new OvershootInterpolator(0.8f));
-        mDockAnimator.start();
+        final ValueAnimator restoreAnim = mDockAnimator;
+        if (mChoreographer != null) {
+            mChoreographer.postFrameCallback(frameTimeNanos -> restoreAnim.start());
+        } else {
+            restoreAnim.start();
+        }
     }
 
     boolean cancelAnimation() {

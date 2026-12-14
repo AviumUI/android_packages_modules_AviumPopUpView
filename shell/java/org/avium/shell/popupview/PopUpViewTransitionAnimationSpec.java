@@ -49,7 +49,7 @@ final class PopUpViewTransitionAnimationSpec {
     static final long CHANGE_ANIMATION_FADE_DURATION = 100L;
     static final long CHANGE_ANIMATION_FADE_OFFSET = 30L;
 
-    static final long LAUNCH_FROM_RECENTS_ANIMATION_DURATION = 460L;
+    static final long LAUNCH_FROM_RECENTS_ANIMATION_DURATION = 180L;
 
     private static final float ENTRY_START_SCALE_RATIO = 0.85f;
     private static final float EXIT_END_SCALE_RATIO = 0.88f;
@@ -221,21 +221,24 @@ final class PopUpViewTransitionAnimationSpec {
         final AnimationSet set = new AnimationSet(false);
         final TransitionInfo.Change.PopUpView pv = change.mPopUpView;
 
-        final AlphaAnimation alpha = new AlphaAnimation(0.0f, 1.0f);
-        alpha.setInterpolator(INTERPOLATOR_EMPHASIZED_DECELERATE);
-        alpha.setDuration(Math.max(1L, (long) (duration * 0.7f)));
-        set.addAnimation(alpha);
-
         final float endScale = pv.mEndScale > 0f ? pv.mEndScale : 1.0f;
         final float startScale = liveStart != null && liveStart.scale > 0f
-                ? liveStart.scale : endScale * 0.9f;
+                ? liveStart.scale : endScale * 0.96f;
         final ScaleAnimation scale = new ScaleAnimation(startScale, endScale, startScale, endScale);
-        scale.setInterpolator(INTERPOLATOR_SCALE_BOUNCE);
+        scale.setInterpolator(INTERPOLATOR_SCALE_SMOOTH);
         scale.setDuration(duration);
         set.addAnimation(scale);
 
-        final float startX = liveStart != null ? liveStart.pos.x : pv.mEndPos.x;
-        final float startY = liveStart != null ? liveStart.pos.y : pv.mEndPos.y;
+        final float contentW = !pv.mWindowCrop.isEmpty()
+                ? pv.mWindowCrop.width() : pv.mAppBounds.width();
+        final float contentH = !pv.mWindowCrop.isEmpty()
+                ? pv.mWindowCrop.height() : pv.mAppBounds.height();
+        final float startX = liveStart != null
+                ? liveStart.pos.x
+                : pv.mEndPos.x + (contentW * (endScale - startScale)) * 0.5f;
+        final float startY = liveStart != null
+                ? liveStart.pos.y
+                : pv.mEndPos.y + (contentH * (endScale - startScale)) * 0.5f;
         final TranslateAnimation translate =
                 new TranslateAnimation(startX, pv.mEndPos.x, startY, pv.mEndPos.y);
         translate.setInterpolator(INTERPOLATOR_MODE_CHANGING);
@@ -244,9 +247,8 @@ final class PopUpViewTransitionAnimationSpec {
 
         set.initialize(0, 0, pv.mAppBounds.width(), pv.mAppBounds.height());
 
-        final float startRadius = liveStart != null ? liveStart.cornerRadius : pv.mStartCornerRadius;
         return new BuiltAnimation(
-                set, INTERPOLATOR_SCALE_BOUNCE, duration, startRadius, pv.mEndCornerRadius);
+                set, INTERPOLATOR_SCALE_SMOOTH, duration, pv.mEndCornerRadius, pv.mEndCornerRadius);
     }
 
     /**

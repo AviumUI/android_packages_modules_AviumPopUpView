@@ -27,6 +27,7 @@ apex {
     updatable: false,
     future_updatable: false,
     platform_apis: true,
+    system_ext_specific: true,
     manifest: "apex_manifest.json",
     androidManifest: "AndroidManifest.xml",
     file_contexts: "file_contexts",
@@ -55,6 +56,7 @@ java_library {
         "androidx.annotation_annotation",
     ],
     sdk_version: "core_platform",
+    system_ext_specific: true,
     apex_available: ["com.avium.popupview"],
     installable: true,
 }
@@ -64,9 +66,9 @@ android_app {
     manifest: "res/AndroidManifest.xml",
     resource_dirs: ["res/res"],
     platform_apis: true,
+    system_ext_specific: true,
     certificate: "platform",
     apex_available: ["com.avium.popupview"],
-    installable: true,
 }
 
 java_library {
