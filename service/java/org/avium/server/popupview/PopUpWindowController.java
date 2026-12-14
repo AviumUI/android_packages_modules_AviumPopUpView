@@ -1240,8 +1240,10 @@ final class PopUpWindowController {
                 return;
             }
 
-            final Rect dimmerBounds = DimmerWindow.getInstance().getBounds();
-            final boolean inMiniWindow = dimmerBounds != null && dimmerBounds.contains(x, y);
+            final TaskPopUpState state = TaskPopUpState.get(mBridge, miniTask);
+            final TaskWindowSurfaceInfo info = state != null ? state.getSurfaceInfo() : null;
+            final Rect miniBounds = info != null ? info.getTaskWindowSurfaceBounds() : null;
+            final boolean inMiniWindow = miniBounds != null && miniBounds.contains(x, y);
             DimmerWindow.getInstance().hideMenu();
             setMiniWindowInputFocus(inMiniWindow);
         };

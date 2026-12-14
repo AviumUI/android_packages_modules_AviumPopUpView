@@ -141,7 +141,7 @@ final class PinnedWindowOverlayController {
     }
 
     void init(Context context, PopUpViewWmBridge bridge) {
-        if (context != null) {
+        if (mContext == null && context != null) {
             mContext = context;
         }
         mBridge = bridge;
