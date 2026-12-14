@@ -87,6 +87,7 @@ public interface PopUpViewManagerInternal {
      */
     final class ChangeFlagsResult {
         public int flags;
+        public int popUpFlags;
         public boolean shouldSkipTransition;
     }
 
@@ -266,6 +267,30 @@ public interface PopUpViewManagerInternal {
             @NonNull TransitionInfo out) {}
 
     default void onFinishTransition() {}
+
+    default boolean applyPinnedSurfaceGeometryForTransition(
+            @NonNull Object task,
+            int prevWindowingMode,
+            int changeMode,
+            @NonNull SurfaceControl.Transaction t,
+            @NonNull SurfaceControl targetLeash) {
+        return false;
+    }
+
+    /**
+     * Applies live Pop-Up View surface geometry (Mini or Pinned, normal or edge-docked)
+     * into a transition finish transaction so {@code resetSurfaceTransform} never resets
+     * an active Pop-Up View back to (0, 0) / scale 1.0.
+     */
+    default boolean applyPopUpSurfaceGeometryForTransition(
+            @NonNull Object task,
+            int prevWindowingMode,
+            int changeMode,
+            @NonNull SurfaceControl.Transaction t,
+            @NonNull SurfaceControl targetLeash) {
+        return applyPinnedSurfaceGeometryForTransition(
+                task, prevWindowingMode, changeMode, t, targetLeash);
+    }
 
     /** Zero-overhead default no-op implementation used when the APEX is not installed. */
     PopUpViewManagerInternal NO_OP = new PopUpViewManagerInternal() {};

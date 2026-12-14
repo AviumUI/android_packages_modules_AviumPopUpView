@@ -51,7 +51,9 @@ final class PopUpBroadcastReceiver extends BroadcastReceiver {
         }
         final IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_START_MINI_WINDOW);
-        context.registerReceiverForAllUsers(this, filter, null, handler);
+        context.registerReceiverForAllUsers(this, filter,
+                android.Manifest.permission.MANAGE_ACTIVITY_TASKS, handler,
+                Context.RECEIVER_EXPORTED);
         mRegistered = true;
     }
 
