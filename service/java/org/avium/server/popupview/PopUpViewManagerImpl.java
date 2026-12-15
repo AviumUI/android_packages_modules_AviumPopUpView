@@ -58,6 +58,9 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
 
     @Override
     public void onTaskConfigurationChanged(@NonNull Object container) {
+        if (!mBridge.isRootTask(container)) {
+            return;
+        }
         final TaskPopUpState state = TaskPopUpState.get(mBridge, container);
         final TaskWindowSurfaceInfo info = state != null ? state.getSurfaceInfo() : null;
         if (info != null) {
@@ -67,6 +70,9 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
 
     @Override
     public void onTaskWindowingModeChanged(@NonNull Object task, int prevWindowingMode) {
+        if (!mBridge.isRootTask(task)) {
+            return;
+        }
         final TaskPopUpState state = TaskPopUpState.getOrCreate(mBridge, task);
         final TaskWindowSurfaceInfo info = state != null ? state.getSurfaceInfo() : null;
         if (info != null) {
@@ -76,12 +82,18 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
 
     @Override
     public void onTaskRotationChanged(@NonNull Object task) {
+        if (!mBridge.isRootTask(task)) {
+            return;
+        }
         mController.onRotationChanged(task);
     }
 
     @Override
     public void onTaskPrepareSurfaces(
             @NonNull Object task, @NonNull SurfaceControl.Transaction t) {
+        if (!mBridge.isRootTask(task)) {
+            return;
+        }
         mController.onPrepareSurfaces(task, t);
     }
 
@@ -216,6 +228,9 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
 
     @Override
     public void onTaskTransitionFreeze(@NonNull Object task) {
+        if (!mBridge.isRootTask(task)) {
+            return;
+        }
         final TaskPopUpState state = TaskPopUpState.get(mBridge, task);
         if (state != null) {
             state.onTaskTransitionFreeze();
@@ -268,6 +283,9 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
     @Override
     @Nullable
     public TransitionData getPopUpViewTransitionData(@NonNull Object container) {
+        if (!mBridge.isRootTask(container)) {
+            return null;
+        }
         final TaskPopUpState state = TaskPopUpState.get(mBridge, container);
         return state != null ? state.getPopUpViewTransitionData() : null;
     }
@@ -313,6 +331,9 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
             int changeMode,
             @NonNull SurfaceControl.Transaction t,
             @NonNull SurfaceControl targetLeash) {
+        if (!mBridge.isRootTask(task)) {
+            return false;
+        }
         final TaskPopUpState state = TaskPopUpState.get(mBridge, task);
         final TaskWindowSurfaceInfo surfaceInfo = state != null ? state.getSurfaceInfo() : null;
         if (surfaceInfo == null) {
