@@ -149,7 +149,7 @@ final class TaskPopUpState {
     }
 
     void onTaskTransitionFreeze() {
-        if (mPendingTransition == null || mSurfaceInfo == null) {
+        if (mPendingTransition == null || mSurfaceInfo == null || mFrozenSurfaceInfo != null) {
             return;
         }
         final int currentMode = mBridge.getWindowingMode(mContainer);

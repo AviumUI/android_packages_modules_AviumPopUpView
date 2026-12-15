@@ -188,7 +188,7 @@ public interface PopUpViewWmBridge {
 
     void removeTaskIfPossible(@NonNull Object task, @NonNull String reason);
 
-    void moveActivityTaskToBackLocked(@NonNull Object task, @NonNull Object fullTask);
+    void moveActivityTaskToBackLocked(@NonNull Object task, @Nullable Object fullTask);
 
     void getTmpPrevBounds(@NonNull Object task, @NonNull Rect outBounds);
 

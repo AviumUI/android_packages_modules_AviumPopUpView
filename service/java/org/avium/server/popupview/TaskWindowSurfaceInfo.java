@@ -448,6 +448,7 @@ final class TaskWindowSurfaceInfo {
 
         if (!isPopUpWindow && isPrevPopUpWindow) {
             mMiniGeometryInitialized = false;
+            invalidateSurfaceCache("exit-popup-window");
             resetDraggingState();
             if (mIsDockedToEdge) {
                 mIsDockedToEdge = false;
@@ -885,10 +886,9 @@ final class TaskWindowSurfaceInfo {
             final Rect bound = new Rect();
             mBridge.getBounds(info.mTask, bound);
             if (WindowConfiguration.isPinnedExtWindowMode(windowingMode)) {
-                WindowResizingAlgorithm.getPositionAndScaleFactorForTask(
-                        bound, displayBound, info.getWindowCenterPosition(),
-                        info.getWindowSurfaceScale(), false, outPos);
-                return info.getWindowSurfaceScale();
+                final Rect surfaceBounds = info.getTaskWindowSurfaceBounds();
+                outPos.set(surfaceBounds.left, surfaceBounds.top);
+                return info.getWindowSurfaceRealScale();
             } else {
                 info.ensureMiniGeometryInitialized();
                 info.setWindowSurfaceScaleFactor(
@@ -959,7 +959,12 @@ final class TaskWindowSurfaceInfo {
         data.startCornerRadius = radius;
         data.endCornerRadius = radius;
         data.appBounds.set(0, 0, displayInfo.appWidth, displayInfo.appHeight);
-        mBridge.getBounds(mTask, data.windowCrop);
+        if (WindowConfiguration.isPinnedExtWindowMode(mBridge.getWindowingMode(mTask))) {
+            final Rect contentBounds = getTaskSurfaceContentBounds();
+            data.windowCrop.set(0, 0, contentBounds.width(), contentBounds.height());
+        } else {
+            mBridge.getBounds(mTask, data.windowCrop);
+        }
         data.startDragBounds.set(data.windowCrop);
         return data;
     }

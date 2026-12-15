@@ -352,9 +352,13 @@ final class PopUpWindowController {
             return;
         }
         synchronized (mBridge.getGlobalLock()) {
-            PopUpViewLogger.d(TAG, "moveActivityTaskToBack, task=" + task
+            final Object rootTask = mBridge.getRootTask(task);
+            if (rootTask == null) {
+                return;
+            }
+            PopUpViewLogger.d(TAG, "moveActivityTaskToBack, rootTask=" + rootTask
                     + ", reason=" + reasonToString(reason));
-            final TaskPopUpState state = TaskPopUpState.get(mBridge, task);
+            final TaskPopUpState state = TaskPopUpState.get(mBridge, rootTask);
             final TaskWindowSurfaceInfo info = state != null ? state.getSurfaceInfo() : null;
             if (info == null) {
                 return;
@@ -370,16 +374,14 @@ final class PopUpWindowController {
                     info.getWindowSurfaceRealScale(),
                     () -> {
                         synchronized (mBridge.getGlobalLock()) {
-                            mBridge.ensureTaskDisplayContent(task);
+                            mBridge.ensureTaskDisplayContent(rootTask);
                             final Object fullTask =
                                     TopActivityRecorder.getInstance().getTopFullscreenTask();
-                            if (fullTask != null) {
-                                mBridge.setAlwaysOnTop(task, false);
-                                mBridge.assignWindowLayers(mBridge.getDisplayContent(task), true);
-                                mBridge.moveActivityTaskToBackLocked(task, fullTask);
-                            }
+                            mBridge.setAlwaysOnTop(rootTask, false);
+                            mBridge.assignWindowLayers(mBridge.getDisplayContent(rootTask), true);
+                            mBridge.moveActivityTaskToBackLocked(rootTask, fullTask);
                             mHandler.postDelayed(() -> tryExitPopUpView(
-                                    task, true,
+                                    rootTask, true,
                                     reason != MOVE_TO_BACK_NEW_MINI,
                                     reason != MOVE_TO_BACK_NEW_PIN),
                                     EXIT_POP_UP_DELAY);
@@ -584,8 +586,7 @@ final class PopUpWindowController {
                 state.setPreFreezedWindowingMode(mBridge.getWindowingMode(rootTask));
                 state.transitionFreeze(startBounds, info);
             }
-            preparePinnedWindowSurfaceForEntry(rootTask, info);
-            setPinnedWindowingMode(rootTask);
+            enterPinnedModeAndConfigureSurface(rootTask, rootTask, info);
             final Object topActivity = mBridge.getTopRunningActivityForTask(rootTask);
             if (topActivity != null) {
                 TopActivityRecorder.getInstance().updateTopPinnedWindowActivity(topActivity);
@@ -598,65 +599,69 @@ final class PopUpWindowController {
         }
     }
 
-    private void preparePinnedWindowSurfaceForEntry(
-            @NonNull Object rootTask, @Nullable TaskWindowSurfaceInfo info) {
-        if (info != null) {
-            info.resetWindowBoundaryGapToOrigin();
+    /**
+     * Switches {@code task} into {@code WINDOWING_MODE_PINNED_WINDOW_EXT} BEFORE applying its
+     * 16:9 / orientation-adjusted bounds (Task.setBounds drops non-null bounds while still
+     * fullscreen), then computes the Pinned surface scale and edge-aligned center position.
+     */
+    private void enterPinnedModeAndConfigureSurface(
+            @NonNull Object task,
+            @NonNull Object rootTask,
+            @Nullable TaskWindowSurfaceInfo info) {
+        final Rect targetBounds = new Rect();
+        mBridge.getBounds(rootTask, targetBounds);
+        WindowResizingAlgorithm.getPopUpViewDefaultBounds(targetBounds);
+        if (mBridge.isRootTask(rootTask)
+                && mBridge.getWindowingMode(rootTask) == WINDOWING_MODE_FULLSCREEN
+                && !targetBounds.isEmpty()) {
+            final Object topActivity = mBridge.getTopRunningActivityForTask(rootTask);
+            if (topActivity != null) {
+                final int orientation = mBridge.getRequestedConfigurationOrientation(topActivity);
+                if ((orientation == ORIENTATION_LANDSCAPE
+                                && targetBounds.width() < targetBounds.height())
+                        || (orientation == ORIENTATION_PORTRAIT
+                                && targetBounds.width() > targetBounds.height())) {
+                    targetBounds.set(targetBounds.left, targetBounds.top,
+                            targetBounds.left + targetBounds.height(),
+                            targetBounds.top + targetBounds.width());
+                }
+            }
         }
-        final Rect bounds = new Rect();
-        mBridge.getBounds(rootTask, bounds);
-        WindowResizingAlgorithm.getPopUpViewDefaultBounds(bounds);
+
+        mBridge.setWindowingMode(task, WINDOWING_MODE_PINNED_WINDOW_EXT);
         mBridge.setAlwaysOnTop(rootTask, true);
-        mBridge.setBounds(rootTask, bounds);
+        if (!targetBounds.isEmpty()) {
+            mBridge.setBounds(rootTask, targetBounds);
+        }
+
+        if (info == null) {
+            return;
+        }
+        info.resetWindowBoundaryGapToOrigin();
         final Configuration cfg = mBridge.getConfiguration(rootTask);
         final int orientation =
                 cfg != null ? cfg.orientation : Configuration.ORIENTATION_PORTRAIT;
-        if (info != null) {
-            info.setWindowSurfaceScale(WindowResizingAlgorithm.getDefaultPinnedWindowScale(
-                    orientation, info.isPinnedWindowSmall()));
-        }
+        info.setWindowSurfaceScale(WindowResizingAlgorithm.getDefaultPinnedWindowScale(
+                orientation, info.isPinnedWindowSmall()));
         final Rect displayBound = new Rect();
         mBridge.getDisplayBounds(mBridge.getDisplayContent(rootTask), displayBound);
-        if (displayBound.isEmpty() || info == null) {
+        if (displayBound.isEmpty()) {
             return;
         }
-        info.updatePinnedSurfaceScaleFactor(bounds, displayBound);
+        final Rect appliedBounds = new Rect();
+        mBridge.getBounds(rootTask, appliedBounds);
+        if (appliedBounds.isEmpty()) {
+            appliedBounds.set(targetBounds);
+        }
+        info.updatePinnedSurfaceScaleFactor(appliedBounds, displayBound);
         final Point pos = new Point();
         WindowResizingAlgorithm.getCenterByBoundaryGap(
-                bounds, displayBound, info.getWindowBoundaryGap(),
+                appliedBounds, displayBound, info.getWindowBoundaryGap(),
                 info.getPinnedWindowVerticalPosRatio(displayBound),
                 info.getWindowCenterPosition(),
                 info.getWindowSurfaceRealScale(), pos);
         info.setWindowCenterPosition(pos);
-    }
-
-    private void setPinnedWindowingMode(@NonNull Object task) {
-        Rect orientedBounds = null;
-        if (mBridge.isRootTask(task)
-                && mBridge.getWindowingMode(task) == WINDOWING_MODE_FULLSCREEN) {
-            final Object topActivity = mBridge.getTopRunningActivityForTask(task);
-            final Rect bounds = new Rect();
-            mBridge.getBounds(task, bounds);
-            if (topActivity != null && !bounds.isEmpty()) {
-                final int orientation = mBridge.getRequestedConfigurationOrientation(topActivity);
-                if ((orientation == ORIENTATION_LANDSCAPE && bounds.width() < bounds.height())
-                        || (orientation == ORIENTATION_PORTRAIT
-                                && bounds.width() > bounds.height())) {
-                    orientedBounds = new Rect(bounds.left, bounds.top,
-                            bounds.left + bounds.height(), bounds.top + bounds.width());
-                }
-            }
-        }
-        mBridge.setWindowingMode(task, WINDOWING_MODE_PINNED_WINDOW_EXT);
-        if (orientedBounds != null
-                && WindowConfiguration.isPinnedExtWindowMode(mBridge.getWindowingMode(task))) {
-            mBridge.setBoundsUnchecked(task, orientedBounds);
-            final TaskPopUpState state = TaskPopUpState.get(mBridge, task);
-            final TaskWindowSurfaceInfo info = state != null ? state.getSurfaceInfo() : null;
-            if (info != null) {
-                info.initializePinnedWindowGeometry();
-            }
-        }
+        info.invalidateSurfaceCache("pinned-entry-configured");
     }
 
     void startMovingTask(@Nullable Object task, float x, float y) {
@@ -798,8 +803,7 @@ final class PopUpWindowController {
                     mBridge.getBounds(rootTask, startBounds);
                     rootState.transitionFreeze(startBounds, surfaceInfo);
                 }
-                preparePinnedWindowSurfaceForEntry(rootTask, surfaceInfo);
-                setPinnedWindowingMode(task);
+                enterPinnedModeAndConfigureSurface(task, rootTask, surfaceInfo);
                 final Object topActivity = mBridge.getTopRunningActivityForTask(rootTask);
                 if (topActivity != null) {
                     TopActivityRecorder.getInstance().updateTopPinnedWindowActivity(topActivity);

@@ -67,7 +67,8 @@ final class TopActivityRecorder {
             if (newFocus == null) {
                 return;
             }
-            final Object newTask = task != null ? task : mBridge.getTaskForActivity(newFocus);
+            final Object rawTask = task != null ? task : mBridge.getTaskForActivity(newFocus);
+            final Object newTask = rawTask != null ? mBridge.getRootTask(rawTask) : null;
             if (newTask == null) {
                 return;
             }
@@ -122,7 +123,8 @@ final class TopActivityRecorder {
                 return;
             }
             if (newActivity != null) {
-                final Object actTask = mBridge.getTaskForActivity(newActivity);
+                final Object rawActTask = mBridge.getTaskForActivity(newActivity);
+                final Object actTask = rawActTask != null ? mBridge.getRootTask(rawActTask) : null;
                 final ComponentName comp = mBridge.getActivityComponent(newActivity);
                 final String pkg = mBridge.getActivityPackageName(newActivity);
                 final boolean isHome = mBridge.isActivityTypeHome(newActivity);
@@ -287,9 +289,18 @@ final class TopActivityRecorder {
             PopUpViewLogger.topD(TAG, "moveTopMiniToPinned: " + mTopPinnedWindowActivity);
             mTopMiniWindowActivity.clear();
             DimmerWindow.getInstance().setTask(null);
+            final Object targetRoot = rootTask != null ? rootTask : task;
             mHandler.postDelayed(() -> {
-                PinnedWindowOverlayController.getInstance().setTask(task);
-                if (prevPinnedTask != null && prevPinnedTask != task) {
+                synchronized (mFocusLock) {
+                    if (mBridge != null && targetRoot != null
+                            && WindowConfiguration.isPinnedExtWindowMode(
+                                    mBridge.getWindowingMode(targetRoot))
+                            && mTopPinnedWindowActivity != null
+                            && mTopPinnedWindowActivity.task == targetRoot) {
+                        PinnedWindowOverlayController.getInstance().setTask(targetRoot);
+                    }
+                }
+                if (prevPinnedTask != null && prevPinnedTask != targetRoot) {
                     PopUpWindowController.getInstance().moveActivityTaskToBack(
                             prevPinnedTask, PopUpViewManagerInternal.MOVE_TO_BACK_NEW_PIN);
                 }
