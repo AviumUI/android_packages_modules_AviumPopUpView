@@ -44,7 +44,7 @@ final class MiniWindowEdgeBarHelper {
     private static final int DRAG_SCALE_TYPE_TO_FULL = 2;
 
     private static final float MIN_SCALE = 0.35f;
-    private static final float MAX_SCALE = 1.3f;
+    private static final float MAX_SCALE = 0.98f;
 
     private final RectF mBarBounds = new RectF();
     private final RectF mBarTouchBounds = new RectF();
@@ -197,9 +197,8 @@ final class MiniWindowEdgeBarHelper {
         mTaskWindowSurfaceInfo.setWindowSurfaceScale(scale);
         mTaskWindowSurfaceInfo.setWindowSurfaceScaleFactor(scaleFactor);
 
-        final SurfaceControl.Transaction t = mBridge.getSyncTransaction(mTask);
-        if (t != null) {
-            final float realScale = mTaskWindowSurfaceInfo.getWindowSurfaceRealScale();
+        final float realScale = mTaskWindowSurfaceInfo.getWindowSurfaceRealScale();
+        try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
             t.setPosition(leash, pos.x, pos.y)
                     .setScale(leash, realScale, realScale)
                     .apply();
