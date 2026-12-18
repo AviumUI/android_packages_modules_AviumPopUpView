@@ -189,7 +189,25 @@ class PopUpViewTransitionAnimationAdapter {
         t.setAlpha(mLeash, mTransformation.getAlpha());
         t.setCornerRadius(mLeash, radius);
         if (!mChange.mPopUpView.mWindowCrop.isEmpty()) {
-            t.setWindowCrop(mLeash, mChange.mPopUpView.mWindowCrop);
+            final Rect endCrop = mChange.mPopUpView.mWindowCrop;
+            final Rect startBounds = mChange.mPopUpView.mStartDragBounds;
+            if (!mChange.hasPopUpViewFlags(FLAG_LAUNCH_POP_UP_VIEW_FROM_RECENTS)
+                    && startBounds != null && !startBounds.isEmpty()
+                    && (startBounds.width() != endCrop.width()
+                            || startBounds.height() != endCrop.height())) {
+                final float frac = mCornerDuration > 0L
+                        ? mCornerInterpolator.getInterpolation(Math.max(0.0f,
+                                Math.min(1.0f, (float) currentPlayTime / (float) mCornerDuration)))
+                        : 1.0f;
+                final int cropW = Math.max(1, Math.round(
+                        startBounds.width() + (endCrop.width() - startBounds.width()) * frac));
+                final int cropH = Math.max(1, Math.round(
+                        startBounds.height() + (endCrop.height() - startBounds.height()) * frac));
+                mRect.set(0, 0, cropW, cropH);
+                t.setWindowCrop(mLeash, mRect);
+            } else {
+                t.setWindowCrop(mLeash, endCrop);
+            }
         }
     }
 

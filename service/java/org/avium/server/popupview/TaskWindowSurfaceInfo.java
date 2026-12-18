@@ -874,7 +874,7 @@ final class TaskWindowSurfaceInfo {
     }
 
     private float computePositionAndScaleForTransition(
-            TaskWindowSurfaceInfo info, Point outPos) {
+            TaskWindowSurfaceInfo info, Point outPos, @Nullable Rect frozenBounds) {
         outPos.set(0, 0);
         final int windowingMode = info.mFreezedWindowingMode != WINDOWING_MODE_UNDEFINED
                 ? info.mFreezedWindowingMode
@@ -884,7 +884,12 @@ final class TaskWindowSurfaceInfo {
             final Rect displayBound = new Rect();
             mBridge.getDisplayBounds(mBridge.getDisplayContent(info.mTask), displayBound);
             final Rect bound = new Rect();
-            mBridge.getBounds(info.mTask, bound);
+            if (info.mFreezedWindowingMode != WINDOWING_MODE_UNDEFINED
+                    && frozenBounds != null && !frozenBounds.isEmpty()) {
+                bound.set(frozenBounds);
+            } else {
+                mBridge.getBounds(info.mTask, bound);
+            }
             if (WindowConfiguration.isPinnedExtWindowMode(windowingMode)) {
                 final Rect surfaceBounds = info.getTaskWindowSurfaceBounds();
                 outPos.set(surfaceBounds.left, surfaceBounds.top);
@@ -916,7 +921,8 @@ final class TaskWindowSurfaceInfo {
             @NonNull DisplayInfo displayInfo,
             @Nullable Rect freezeBounds) {
         mTransitionData.startScale =
-                computePositionAndScaleForTransition(freezeInfo, mTransitionData.startPos);
+                computePositionAndScaleForTransition(
+                        freezeInfo, mTransitionData.startPos, freezeBounds);
         if (WindowConfiguration.isPinnedExtWindowMode(mBridge.getWindowingMode(mTask))) {
             final Rect surfaceBounds = getTaskWindowSurfaceBounds();
             final Rect contentBounds = getTaskSurfaceContentBounds();
@@ -925,7 +931,7 @@ final class TaskWindowSurfaceInfo {
             mTransitionData.windowCrop.set(0, 0, contentBounds.width(), contentBounds.height());
         } else {
             mTransitionData.endScale =
-                    computePositionAndScaleForTransition(this, mTransitionData.endPos);
+                    computePositionAndScaleForTransition(this, mTransitionData.endPos, null);
             mBridge.getBounds(mTask, mTransitionData.windowCrop);
         }
         mTransitionData.startCornerRadius = computeCornerRadiusForTransition(freezeInfo);
@@ -951,7 +957,7 @@ final class TaskWindowSurfaceInfo {
     @NonNull
     TransitionData buildCurrentTransitionData(@NonNull DisplayInfo displayInfo) {
         final TransitionData data = new TransitionData();
-        final float scale = computePositionAndScaleForTransition(this, data.endPos);
+        final float scale = computePositionAndScaleForTransition(this, data.endPos, null);
         data.startPos.set(data.endPos);
         data.startScale = scale;
         data.endScale = scale;
