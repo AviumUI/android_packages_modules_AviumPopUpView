@@ -167,9 +167,6 @@ final class TaskPopUpState {
     }
 
     void scheduleTransition() {
-        if (mPendingTransition == null) {
-            return;
-        }
         final int winMode = mBridge.getWindowingMode(mContainer);
         if (WindowConfiguration.isPopUpWindowMode(winMode)
                 || PopUpWindowController.getInstance().isTryExitWindowingMode()
@@ -181,6 +178,9 @@ final class TaskPopUpState {
             if (frozen != null && current != null && displayInfo != null) {
                 current.scheduleTransition(frozen, displayInfo, mFreezeBounds);
             }
+        }
+        if (mPendingTransition == null) {
+            return;
         }
         PopUpViewLogger.d(TAG, "scheduleTransition(), requestStartTransition");
         mBridge.requestStartChangeTransition(mPendingTransition, mContainer);

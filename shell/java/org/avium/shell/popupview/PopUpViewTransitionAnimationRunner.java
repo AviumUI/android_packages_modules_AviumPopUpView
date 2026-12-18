@@ -98,14 +98,21 @@ final class PopUpViewTransitionAnimationRunner {
             for (PopUpViewTransitionAnimationAdapter adapter : adapters) {
                 maxDurationHint = Math.max(maxDurationHint, adapter.getDurationHint());
             }
+            final boolean[] skipInitialZeroFrame = new boolean[] { true };
             valueAnimator.addUpdateListener(anim -> {
-                final SurfaceControl.Transaction t = new SurfaceControl.Transaction();
-                t.setFrameTimelineVsync(Choreographer.getInstance().getVsyncId());
                 final long playTime = valueAnimator.getCurrentPlayTime();
-                for (PopUpViewTransitionAnimationAdapter adapter : adapters) {
-                    adapter.onAnimationUpdate(t, playTime);
+                if (skipInitialZeroFrame[0] && playTime == 0L) {
+                    skipInitialZeroFrame[0] = false;
+                    return;
                 }
-                t.apply();
+                skipInitialZeroFrame[0] = false;
+                try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
+                    t.setFrameTimelineVsync(Choreographer.getInstance().getVsyncId());
+                    for (PopUpViewTransitionAnimationAdapter adapter : adapters) {
+                        adapter.onAnimationUpdate(t, playTime);
+                    }
+                    t.apply();
+                }
             });
             prepareForFirstFrame(startT, adapters);
         }
@@ -195,7 +202,23 @@ final class PopUpViewTransitionAnimationRunner {
             final TransitionInfo.Root root = TransitionUtil.getRootFor(change, info);
             final Point rootOffset = root != null ? root.getOffset() : null;
 
-            if (mode == TRANSIT_OPEN || mode == TRANSIT_TO_FRONT) {
+            final boolean isLaunchFromRecents =
+                    (popUpFlags & FLAG_LAUNCH_POP_UP_VIEW_FROM_RECENTS) != 0
+                            && (mode == TRANSIT_CHANGE
+                                    || mode == TRANSIT_TO_FRONT
+                                    || mode == TRANSIT_OPEN)
+                            && change.mPopUpView != null
+                            && change.mPopUpView.mEndScale > 0.0f;
+            if (isLaunchFromRecents) {
+                if (DEBUG_POP_UP) {
+                    Slog.d(TAG, "createAnimationAdapters: launch from recents mode=" + mode);
+                }
+                final PopUpViewTransitionAnimationSpec.BuiltAnimation built =
+                        mAnimationSpec.createLaunchFromRecentsAnimation(change, liveStart);
+                adapters.add(new PopUpViewTransitionAnimationAdapter(
+                        built.animation, change, rootOffset, built.cornerInterpolator,
+                        built.cornerDuration, built.startCornerRadius, built.endCornerRadius));
+            } else if (mode == TRANSIT_OPEN || mode == TRANSIT_TO_FRONT) {
                 if (DEBUG_POP_UP) {
                     Slog.d(TAG, "createAnimationAdapters: entry animation mode=" + mode);
                 }
@@ -214,16 +237,7 @@ final class PopUpViewTransitionAnimationRunner {
                         built.animation, change, rootOffset, built.cornerInterpolator,
                         built.cornerDuration, built.startCornerRadius, built.endCornerRadius));
             } else if (mode == TRANSIT_CHANGE) {
-                if ((popUpFlags & FLAG_LAUNCH_POP_UP_VIEW_FROM_RECENTS) != 0) {
-                    if (DEBUG_POP_UP) {
-                        Slog.d(TAG, "createAnimationAdapters: launch from recents");
-                    }
-                    final PopUpViewTransitionAnimationSpec.BuiltAnimation built =
-                            mAnimationSpec.createLaunchFromRecentsAnimation(change, liveStart);
-                    adapters.add(new PopUpViewTransitionAnimationAdapter(
-                            built.animation, change, rootOffset, built.cornerInterpolator,
-                            built.cornerDuration, built.startCornerRadius, built.endCornerRadius));
-                } else if ((popUpFlags & FLAG_EXIT_POP_UP_VIEW_BY_DRAG) != 0) {
+                if ((popUpFlags & FLAG_EXIT_POP_UP_VIEW_BY_DRAG) != 0) {
                     if (DEBUG_POP_UP) {
                         Slog.d(TAG, "createAnimationAdapters: exit by drag");
                     }

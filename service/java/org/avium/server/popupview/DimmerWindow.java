@@ -25,6 +25,7 @@ import android.app.WindowConfiguration;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -49,9 +50,9 @@ final class DimmerWindow {
     private static final String TAG = "DimmerWindow";
     static final String WIN_TITLE = "MiniWindowDimmer";
 
-    private static final long FADE_IN_ANIMATION_DELAY_MS = 150L;
-    private static final long FADE_IN_ANIMATION_DURATION_MS = 300L;
-    private static final float WIN_DIM_AMOUNT = 0.4f;
+    private static final long FADE_IN_ANIMATION_DELAY_MS = 0L;
+    private static final long FADE_IN_ANIMATION_DURATION_MS = 260L;
+    private static final int WIN_DIM_COLOR = Color.argb(102, 0, 0, 0);
 
     private final Context mUiContext = ActivityThread.currentActivityThread().getSystemUiContext();
     private final Handler mUiHandler = new Handler(UiThread.getHandler().getLooper());
@@ -316,14 +317,12 @@ final class DimmerWindow {
         }
         mWindowParams.type = TYPE_MINI_WINDOW_DIMMER;
         mWindowParams.format = PixelFormat.RGBA_8888;
-        mWindowParams.flags = LayoutParams.FLAG_DIM_BEHIND
-                | LayoutParams.FLAG_NOT_FOCUSABLE
+        mWindowParams.flags = LayoutParams.FLAG_NOT_FOCUSABLE
                 | LayoutParams.FLAG_FULLSCREEN;
         mWindowParams.privateFlags = LayoutParams.SYSTEM_FLAG_SHOW_FOR_ALL_USERS;
         mWindowParams.layoutInDisplayCutoutMode =
                 LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         mWindowParams.setFitInsetsTypes(0);
-        mWindowParams.dimAmount = WIN_DIM_AMOUNT;
         mWindowParams.gravity = Gravity.LEFT | Gravity.TOP;
         mWindowParams.x = 0;
         mWindowParams.y = 0;
@@ -333,6 +332,7 @@ final class DimmerWindow {
         mWindowParams.windowAnimations = 0;
 
         mDimView = new DimView(mUiContext);
+        mDimView.setBackgroundColor(WIN_DIM_COLOR);
         mDimView.setAlpha(0.0f);
 
         try {
@@ -353,12 +353,8 @@ final class DimmerWindow {
         }
         try {
             if (show) {
-                mWindowParams.flags |= LayoutParams.FLAG_DIM_BEHIND;
-            } else {
-                mWindowParams.flags &= ~LayoutParams.FLAG_DIM_BEHIND;
-            }
-            mWindowManager.updateViewLayout(mDimView, mWindowParams);
-            if (show) {
+                mFadeInAnimator.cancel();
+                mDimView.setAlpha(0.0f);
                 mFadeInAnimator.start();
             } else {
                 mFadeInAnimator.cancel();

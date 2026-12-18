@@ -44,7 +44,7 @@ public final class PopUpViewConstants {
     public static final int TAP_ACTION_NOTHING = 2;
 
     // Mode-changing transition duration (ms) used for overlay handoff timing
-    public static final long ANIMATION_DURATION_MODE_CHANGING_MS = 420L;
+    public static final long ANIMATION_DURATION_MODE_CHANGING_MS = 340L;
 
     private static final ArraySet<String> SYSTEM_NOTIFICATION_BLACKLIST = new ArraySet<>();
 
