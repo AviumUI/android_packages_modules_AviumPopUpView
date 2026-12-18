@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0888d5d1_b5aad7af",
+        "filename": "service/java/org/avium/server/popupview/PopUpViewManagerImpl.java",
+        "patchSetId": 5
+      },
+      "lineNbr": 310,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:27Z",
+      "side": 1,
+      "message": "此处忽略了 changeMode（以及任务当前是否可见），在 TRANSIT_CLOSE / TRANSIT_TO_BACK 结束时仍调用 surfaceInfo.applyPopUpSurfaceGeometryForTransition() 并返回 true，导致 Transition.buildFinishTransaction() 跳过 hide 并重新显示窗口。建议在关闭/退后台或任务不可见时直接返回 false。",
+      "revId": "339d1a7076b64aa0e137d3e7a09cf0b9ed47f033",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "68a7b512_84209057",
+        "filename": "service/java/org/avium/server/popupview/TaskWindowSurfaceInfo.java",
+        "patchSetId": 5
+      },
+      "lineNbr": 822,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:27Z",
+      "side": 1,
+      "message": "applyPopUpSurfaceGeometryForTransition() 及 applyPinnedSurfaceGeometry() 未校验过渡模式与任务可见性即无条件 .setAlpha(..., NORMAL_ALPHA).show(surface)，会导致 TRANSIT_CLOSE / TRANSIT_TO_BACK 结束时小窗重新闪现。",
+      "revId": "339d1a7076b64aa0e137d3e7a09cf0b9ed47f033",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
