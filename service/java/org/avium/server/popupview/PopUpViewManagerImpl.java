@@ -10,6 +10,12 @@ import android.annotation.Nullable;
 import android.app.ActivityOptions;
 import android.view.IWindow;
 import android.view.InsetsState;
+import static android.view.WindowManager.TRANSIT_CLOSE;
+import static android.view.WindowManager.TRANSIT_NONE;
+import static android.view.WindowManager.TRANSIT_OPEN;
+import static android.view.WindowManager.TRANSIT_TO_BACK;
+import static android.view.WindowManager.TRANSIT_TO_FRONT;
+
 import android.view.SurfaceControl;
 import android.window.TransitionInfo;
 
@@ -56,6 +62,9 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
 
     @Override
     public void onTaskConfigurationChanged(@NonNull Object container) {
+        if (!mBridge.isRootTask(container)) {
+            return;
+        }
         final TaskPopUpState state = TaskPopUpState.get(mBridge, container);
         final TaskWindowSurfaceInfo info = state != null ? state.getSurfaceInfo() : null;
         if (info != null) {
@@ -65,6 +74,9 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
 
     @Override
     public void onTaskWindowingModeChanged(@NonNull Object task, int prevWindowingMode) {
+        if (!mBridge.isRootTask(task)) {
+            return;
+        }
         final TaskPopUpState state = TaskPopUpState.getOrCreate(mBridge, task);
         final TaskWindowSurfaceInfo info = state != null ? state.getSurfaceInfo() : null;
         if (info != null) {
@@ -74,12 +86,18 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
 
     @Override
     public void onTaskRotationChanged(@NonNull Object task) {
+        if (!mBridge.isRootTask(task)) {
+            return;
+        }
         mController.onRotationChanged(task);
     }
 
     @Override
     public void onTaskPrepareSurfaces(
             @NonNull Object task, @NonNull SurfaceControl.Transaction t) {
+        if (!mBridge.isRootTask(task)) {
+            return;
+        }
         mController.onPrepareSurfaces(task, t);
     }
 
@@ -214,6 +232,9 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
 
     @Override
     public void onTaskTransitionFreeze(@NonNull Object task) {
+        if (!mBridge.isRootTask(task)) {
+            return;
+        }
         final TaskPopUpState state = TaskPopUpState.get(mBridge, task);
         if (state != null) {
             state.onTaskTransitionFreeze();
@@ -266,6 +287,9 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
     @Override
     @Nullable
     public TransitionData getPopUpViewTransitionData(@NonNull Object container) {
+        if (!mBridge.isRootTask(container)) {
+            return null;
+        }
         final TaskPopUpState state = TaskPopUpState.get(mBridge, container);
         return state != null ? state.getPopUpViewTransitionData() : null;
     }
@@ -283,5 +307,54 @@ final class PopUpViewManagerImpl implements PopUpViewManagerInternal {
     @Override
     public void onFinishTransition() {
         mController.notifyFinishTransition();
+    }
+
+    @Override
+    public boolean applyPinnedSurfaceGeometryForTransition(
+            @NonNull Object task,
+            int prevWindowingMode,
+            int changeMode,
+            @NonNull SurfaceControl.Transaction t,
+            @NonNull SurfaceControl targetLeash) {
+        if (changeMode != TRANSIT_TO_FRONT) {
+            return false;
+        }
+        final TaskPopUpState state = TaskPopUpState.get(mBridge, task);
+        final TaskWindowSurfaceInfo surfaceInfo = state != null ? state.getSurfaceInfo() : null;
+        if (surfaceInfo == null) {
+            return false;
+        }
+        surfaceInfo.applyPinnedSurfaceGeometryForTransition(t, targetLeash);
+        return true;
+    }
+
+    @Override
+    public boolean applyPopUpSurfaceGeometryForTransition(
+            @NonNull Object task,
+            int prevWindowingMode,
+            int changeMode,
+            @NonNull SurfaceControl.Transaction t,
+            @NonNull SurfaceControl targetLeash) {
+        if (!mBridge.isRootTask(task)) {
+            return false;
+        }
+        if (changeMode == TRANSIT_CLOSE
+                || changeMode == TRANSIT_TO_BACK
+                || changeMode == TRANSIT_NONE) {
+            return false;
+        }
+        final boolean isOpening = changeMode == TRANSIT_OPEN || changeMode == TRANSIT_TO_FRONT;
+        if (!isOpening && mBridge.getTopVisibleAppMainWindow(task) == null) {
+            return false;
+        }
+        if (isOpening && mBridge.getTopRunningActivityForTask(task) == null) {
+            return false;
+        }
+        final TaskPopUpState state = TaskPopUpState.get(mBridge, task);
+        final TaskWindowSurfaceInfo surfaceInfo = state != null ? state.getSurfaceInfo() : null;
+        if (surfaceInfo == null) {
+            return false;
+        }
+        return surfaceInfo.applyPopUpSurfaceGeometryForTransition(changeMode, t, targetLeash);
     }
 }

@@ -131,6 +131,24 @@ public class PopUpViewTransitionHandler implements Transitions.TransitionHandler
         if (!FEATURE_SUPPORTED) {
             return null;
         }
+        if (request.getRemoteTransition() != null
+                || (request.getDisplayChanges() != null && !request.getDisplayChanges().isEmpty())) {
+            return null;
+        }
+        final int type = request.getType();
+        if (type != TRANSIT_CHANGE
+                && type != TRANSIT_OPEN
+                && type != TRANSIT_TO_FRONT
+                && type != TRANSIT_CLOSE
+                && type != TRANSIT_TO_BACK) {
+            return null;
+        }
+        final int flags = request.getFlags();
+        if ((flags & (TRANSIT_FLAG_IS_RECENTS
+                | TRANSIT_FLAG_KEYGUARD_GOING_AWAY
+                | TRANSIT_FLAG_KEYGUARD_LOCKED)) != 0) {
+            return null;
+        }
         final ActivityManager.RunningTaskInfo taskInfo = request.getTriggerTask();
         if (taskInfo == null
                 || !WindowConfiguration.isPopUpWindowMode(taskInfo.getWindowingMode())) {
@@ -177,11 +195,11 @@ public class PopUpViewTransitionHandler implements Transitions.TransitionHandler
 
         boolean hasPopUpTarget = false;
         for (TransitionInfo.Change change : info.getChanges()) {
-            final int changeFlags = change.getFlags();
-            if ((changeFlags & FLAG_EXIT_POP_UP_VIEW_DISPLAY_ROTATION) != 0) {
+            final int popUpFlags = change.getPopUpViewFlags();
+            if ((popUpFlags & FLAG_EXIT_POP_UP_VIEW_DISPLAY_ROTATION) != 0) {
                 return false;
             }
-            if ((changeFlags & FLAG_POP_UP_VIEW) != 0) {
+            if ((popUpFlags & FLAG_POP_UP_VIEW) != 0) {
                 hasPopUpTarget = true;
             } else if (change.getTaskInfo() != null
                     && WindowConfiguration.isPopUpWindowMode(

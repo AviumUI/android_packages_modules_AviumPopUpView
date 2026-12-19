@@ -41,33 +41,30 @@ final class PopUpViewTransitionAnimationSpec {
     private static final String TAG = "PopUpViewTransitionAnimationSpec";
 
     static final long ANIMATION_DURATION_ENTRY = 340L;
-    static final long ANIMATION_DURATION_MODE_CHANGING = 420L;
-    static final long ANIMATION_DURATION_MODE_SHRINK = 500L;
-    static final long ANIMATION_DURATION_EXIT = 220L;
+    static final long ANIMATION_DURATION_MODE_CHANGING = 340L;
+    static final long ANIMATION_DURATION_EXIT = 150L;
 
-    static final long CHANGE_ANIMATION_DURATION = 480L;
+    static final long CHANGE_ANIMATION_DURATION = 360L;
     static final long CHANGE_ANIMATION_FADE_DURATION = 100L;
-    static final long CHANGE_ANIMATION_FADE_OFFSET = 30L;
+    static final long CHANGE_ANIMATION_FADE_OFFSET = 20L;
 
-    static final long LAUNCH_FROM_RECENTS_ANIMATION_DURATION = 460L;
+    static final long LAUNCH_FROM_RECENTS_ANIMATION_DURATION = 140L;
 
     private static final float ENTRY_START_SCALE_RATIO = 0.85f;
-    private static final float EXIT_END_SCALE_RATIO = 0.88f;
+    private static final float EXIT_END_SCALE_RATIO = 0.94f;
 
     private final LinearInterpolator mLinearInterpolator = new LinearInterpolator();
 
     static final Interpolator INTERPOLATOR_EMPHASIZED_DECELERATE =
             new PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
     static final Interpolator INTERPOLATOR_EXIT =
-            new PathInterpolator(0.3f, 0.0f, 0.8f, 0.15f);
+            new PathInterpolator(0.2f, 0.0f, 0.0f, 1.0f);
     static final Interpolator INTERPOLATOR_MODE_CHANGING =
-            new PathInterpolator(0.25f, 0.1f, 0.25f, 1.0f);
-    static final Interpolator INTERPOLATOR_MODE_CHANGING_FAST =
-            new PathInterpolator(0.42f, 0.0f, 0.58f, 1.0f);
-    static final Interpolator INTERPOLATOR_SCALE_BOUNCE =
-            new PathInterpolator(0.2f, 1.4f, 0.35f, 1.02f);
+            new PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
     static final Interpolator INTERPOLATOR_SCALE_SMOOTH =
-            new PathInterpolator(0.25f, 0.1f, 0.25f, 1.0f);
+            new PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
+    static final Interpolator INTERPOLATOR_LAUNCH_FROM_RECENTS =
+            new PathInterpolator(0.18f, 0.0f, 0.12f, 1.0f);
 
     private final Context mContext;
     private float mTransitionAnimationScaleSetting = 1.0f;
@@ -221,32 +218,35 @@ final class PopUpViewTransitionAnimationSpec {
         final AnimationSet set = new AnimationSet(false);
         final TransitionInfo.Change.PopUpView pv = change.mPopUpView;
 
-        final AlphaAnimation alpha = new AlphaAnimation(0.0f, 1.0f);
-        alpha.setInterpolator(INTERPOLATOR_EMPHASIZED_DECELERATE);
-        alpha.setDuration(Math.max(1L, (long) (duration * 0.7f)));
-        set.addAnimation(alpha);
-
         final float endScale = pv.mEndScale > 0f ? pv.mEndScale : 1.0f;
         final float startScale = liveStart != null && liveStart.scale > 0f
-                ? liveStart.scale : endScale * 0.9f;
+                ? liveStart.scale : endScale * 0.96f;
         final ScaleAnimation scale = new ScaleAnimation(startScale, endScale, startScale, endScale);
-        scale.setInterpolator(INTERPOLATOR_SCALE_BOUNCE);
+        scale.setInterpolator(INTERPOLATOR_LAUNCH_FROM_RECENTS);
         scale.setDuration(duration);
         set.addAnimation(scale);
 
-        final float startX = liveStart != null ? liveStart.pos.x : pv.mEndPos.x;
-        final float startY = liveStart != null ? liveStart.pos.y : pv.mEndPos.y;
+        final float contentW = !pv.mWindowCrop.isEmpty()
+                ? pv.mWindowCrop.width() : pv.mAppBounds.width();
+        final float contentH = !pv.mWindowCrop.isEmpty()
+                ? pv.mWindowCrop.height() : pv.mAppBounds.height();
+        final float startX = liveStart != null
+                ? liveStart.pos.x
+                : pv.mEndPos.x + (contentW * (endScale - startScale)) * 0.5f;
+        final float startY = liveStart != null
+                ? liveStart.pos.y
+                : pv.mEndPos.y + (contentH * (endScale - startScale)) * 0.5f;
         final TranslateAnimation translate =
                 new TranslateAnimation(startX, pv.mEndPos.x, startY, pv.mEndPos.y);
-        translate.setInterpolator(INTERPOLATOR_MODE_CHANGING);
+        translate.setInterpolator(INTERPOLATOR_LAUNCH_FROM_RECENTS);
         translate.setDuration(duration);
         set.addAnimation(translate);
 
+        set.setDuration(duration);
         set.initialize(0, 0, pv.mAppBounds.width(), pv.mAppBounds.height());
 
-        final float startRadius = liveStart != null ? liveStart.cornerRadius : pv.mStartCornerRadius;
         return new BuiltAnimation(
-                set, INTERPOLATOR_SCALE_BOUNCE, duration, startRadius, pv.mEndCornerRadius);
+                set, INTERPOLATOR_LAUNCH_FROM_RECENTS, duration, pv.mEndCornerRadius, pv.mEndCornerRadius);
     }
 
     /**
@@ -267,11 +267,8 @@ final class PopUpViewTransitionAnimationSpec {
                 ? getDisplayCornerRadius() : pv.mEndCornerRadius;
 
         final AnimationSet set = new AnimationSet(false);
-        final boolean shrinking = startScale > endScale;
-        final Interpolator primaryCurve =
-                shrinking ? INTERPOLATOR_SCALE_BOUNCE : INTERPOLATOR_SCALE_SMOOTH;
-        final long primaryDuration = scaledDuration(
-                shrinking ? ANIMATION_DURATION_MODE_SHRINK : ANIMATION_DURATION_MODE_CHANGING);
+        final Interpolator primaryCurve = INTERPOLATOR_MODE_CHANGING;
+        final long primaryDuration = scaledDuration(ANIMATION_DURATION_MODE_CHANGING);
 
         final ScaleAnimation scale = new ScaleAnimation(startScale, endScale, startScale, endScale);
         scale.setInterpolator(primaryCurve);
@@ -280,10 +277,11 @@ final class PopUpViewTransitionAnimationSpec {
 
         final TranslateAnimation translate =
                 new TranslateAnimation(startX, pv.mEndPos.x, startY, pv.mEndPos.y);
-        translate.setInterpolator(INTERPOLATOR_MODE_CHANGING_FAST);
-        translate.setDuration(scaledDuration(320L));
+        translate.setInterpolator(primaryCurve);
+        translate.setDuration(primaryDuration);
         set.addAnimation(translate);
 
+        set.setDuration(primaryDuration);
         set.initialize(0, 0, pv.mAppBounds.width(), pv.mAppBounds.height());
 
         return new BuiltAnimation(set, primaryCurve, primaryDuration, startRadius, endRadius);
@@ -318,8 +316,9 @@ final class PopUpViewTransitionAnimationSpec {
 
                 final float startRadius = liveStart != null
                         ? liveStart.cornerRadius
-                        : change.mPopUpView.mStartCornerRadius;
-                final float endRadius = change.mPopUpView.mEndCornerRadius > 0f
+                        : (change.mPopUpView != null ? change.mPopUpView.mStartCornerRadius : 0f);
+                final float endRadius = (change.mPopUpView != null
+                        && change.mPopUpView.mEndCornerRadius > 0f)
                         ? change.mPopUpView.mEndCornerRadius
                         : displayCornerRadius;
                 final long radiusDuration = scaledDuration(CHANGE_ANIMATION_DURATION);
@@ -335,7 +334,8 @@ final class PopUpViewTransitionAnimationSpec {
     private Animation[] createChangeBoundsAnimations(
             @NonNull TransitionInfo.Change change, @NonNull Rect unionRect) {
         final Rect endAbsBounds = change.getEndAbsBounds();
-        final Rect startDragBounds = change.mPopUpView.mStartDragBounds.isEmpty()
+        final Rect startDragBounds = (change.mPopUpView == null
+                || change.mPopUpView.mStartDragBounds.isEmpty())
                 ? change.getStartAbsBounds()
                 : change.mPopUpView.mStartDragBounds;
 
@@ -375,8 +375,8 @@ final class PopUpViewTransitionAnimationSpec {
         final TranslateAnimation translate = new TranslateAnimation(
                 startDragBounds.left - endAbsBounds.left, 0.0f,
                 startDragBounds.top - endAbsBounds.top, 0.0f);
-        translate.setInterpolator(INTERPOLATOR_EMPHASIZED_DECELERATE);
-        translate.setDuration(scaledDuration(340L));
+        translate.setInterpolator(INTERPOLATOR_MODE_CHANGING);
+        translate.setDuration(duration);
         targetSet.addAnimation(translate);
 
         final Rect startRect = new Rect(startDragBounds);

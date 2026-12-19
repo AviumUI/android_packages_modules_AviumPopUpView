@@ -120,7 +120,7 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
 
     @Override
     public boolean isShellTransitionsEnabled() {
-        return mAtms.getTransitionController().isShellTransitionsEnabled();
+        return true;
     }
 
     @Override
@@ -136,7 +136,7 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
     @Override
     public void abortCollectingTransition() {
         final TransitionController tc = mAtms.getTransitionController();
-        if (tc.isShellTransitionsEnabled() && tc.isCollecting()) {
+        if (tc.isCollecting()) {
             final Transition t = tc.getCollectingTransition();
             if (t != null) {
                 t.abort();
@@ -418,6 +418,34 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
     }
 
     @Override
+    public void setBoundsUnchecked(@NonNull Object task, @NonNull Rect bounds) {
+        if (task instanceof Task) {
+            ((Task) task).setBoundsUnchecked(bounds);
+        }
+    }
+
+    @Override
+    public boolean isRootTask(@Nullable Object task) {
+        return task instanceof Task && ((Task) task).isRootTask();
+    }
+
+    @Override
+    public boolean getWindowFrameIfReady(@Nullable Object windowState, @NonNull Rect outFrame) {
+        if (windowState instanceof WindowState) {
+            final WindowState ws = (WindowState) windowState;
+            if (ws.mHaveFrame) {
+                final Rect frame = ws.getFrame();
+                if (!frame.isEmpty()) {
+                    outFrame.set(frame);
+                    return true;
+                }
+            }
+        }
+        outFrame.setEmpty();
+        return false;
+    }
+
+    @Override
     public void setWindowingMode(@NonNull Object taskObj, int windowingMode) {
         if (taskObj instanceof Task) {
             ((Task) taskObj).setWindowingMode(windowingMode);
@@ -471,7 +499,15 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
     @Override
     public void resetSurfaceControlTransforms(@NonNull Object taskObj) {
         if (taskObj instanceof Task) {
-            ((Task) taskObj).resetSurfaceControlTransforms();
+            final Task task = (Task) taskObj;
+            task.resetSurfaceControlTransforms();
+            final SurfaceControl sc = task.getSurfaceControl();
+            if (sc != null && sc.isValid()) {
+                task.getSyncTransaction()
+                        .setPosition(sc, 0, 0)
+                        .setAlpha(sc, 1.0f)
+                        .setWindowCrop(sc, -1, -1);
+            }
         }
     }
 
@@ -502,15 +538,21 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
     }
 
     @Override
-    public void moveActivityTaskToBackLocked(@NonNull Object taskObj, @NonNull Object fullTaskObj) {
-        if (!(taskObj instanceof Task) || !(fullTaskObj instanceof Task)) {
+    public void moveActivityTaskToBackLocked(@NonNull Object taskObj, @Nullable Object fullTaskObj) {
+        if (!(taskObj instanceof Task)) {
             return;
         }
-        final Task task = (Task) taskObj;
-        final Task fullTask = (Task) fullTaskObj;
-        ActivityRecord fullTaskActivity = fullTask.getResumedActivity();
-        if (fullTaskActivity == null) {
-            fullTaskActivity = fullTask.getTopActivity(true, true);
+        final Task task = ((Task) taskObj).getRootTask();
+        if (task == null) {
+            return;
+        }
+        ActivityRecord fullTaskActivity = null;
+        if (fullTaskObj instanceof Task) {
+            final Task fullTask = (Task) fullTaskObj;
+            fullTaskActivity = fullTask.getResumedActivity();
+            if (fullTaskActivity == null) {
+                fullTaskActivity = fullTask.getTopActivity(true, true);
+            }
         }
         ActivityRecord taskActivity = task.getResumedActivity();
         if (taskActivity == null) {
@@ -523,12 +565,16 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
             if (activityTask != null
                     && (activityTask == task || activityTask.getParent() == task)) {
                 task.moveTaskToBack(activityTask);
+            } else {
+                task.moveTaskToBack(task);
             }
             final ActivityRecord resumedActivity = task.mRootWindowContainer.getTopResumedActivity();
             if (resumedActivity != null && !resumedActivity.isSleeping()) {
                 mAtms.setLastResumedActivityUncheckLocked(
                         resumedActivity, "PopUpWindowController.moveActivityTaskToBackInner");
             }
+        } else if (task.getDisplayContent() != null) {
+            task.moveTaskToBack(task);
         }
     }
 
@@ -558,7 +604,7 @@ final class PopUpViewWmBridgeImpl implements PopUpViewWmBridge {
         }
         final WindowContainer<?> wc = (WindowContainer<?>) containerObj;
         final TransitionController tc = wc.mTransitionController;
-        if (!tc.isShellTransitionsEnabled() || tc.isCollecting()) {
+        if (tc.isCollecting()) {
             return null;
         }
         final Transition transition = tc.createTransition(TRANSIT_CHANGE);

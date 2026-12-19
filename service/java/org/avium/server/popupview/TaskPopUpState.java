@@ -149,7 +149,7 @@ final class TaskPopUpState {
     }
 
     void onTaskTransitionFreeze() {
-        if (mPendingTransition == null || mSurfaceInfo == null) {
+        if (mPendingTransition == null || mSurfaceInfo == null || mFrozenSurfaceInfo != null) {
             return;
         }
         final int currentMode = mBridge.getWindowingMode(mContainer);
@@ -167,9 +167,6 @@ final class TaskPopUpState {
     }
 
     void scheduleTransition() {
-        if (mPendingTransition == null) {
-            return;
-        }
         final int winMode = mBridge.getWindowingMode(mContainer);
         if (WindowConfiguration.isPopUpWindowMode(winMode)
                 || PopUpWindowController.getInstance().isTryExitWindowingMode()
@@ -181,6 +178,9 @@ final class TaskPopUpState {
             if (frozen != null && current != null && displayInfo != null) {
                 current.scheduleTransition(frozen, displayInfo, mFreezeBounds);
             }
+        }
+        if (mPendingTransition == null) {
+            return;
         }
         PopUpViewLogger.d(TAG, "scheduleTransition(), requestStartTransition");
         mBridge.requestStartChangeTransition(mPendingTransition, mContainer);
@@ -194,7 +194,9 @@ final class TaskPopUpState {
             return null;
         }
         if (info.hasScheduledTransitionData()) {
-            return info.getTransitionData();
+            final TransitionData scheduled = info.getTransitionData();
+            info.clearScheduledTransitionData();
+            return scheduled;
         }
         // Populate live Pop-Up View geometry for TRANSIT_OPEN / TO_FRONT / CLOSE / TO_BACK
         // so WMShell PopUpViewTransitionHandler can animate entry/exit smoothly.
