@@ -1,0 +1,89 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "eb2fd1dd_5317a638",
+        "filename": "service/java/org/avium/server/popupview/PinnedWindowOverlayController.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 233,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:30Z",
+      "side": 1,
+      "message": "`mGestureDetector.onTouchEvent(event)` 在下方 `fromMouse \u0026\u0026 BUTTON_SECONDARY` 判断之前无条件执行：鼠标右键触发 `ACTION_DOWN`（带 `BUTTON_SECONDARY`）+ `ACTION_UP`（`buttonState \u003d\u003d 0`）会被 `GestureDetector` 识别为单击，300ms 后触发 `onSingleTapConfirmed()` -\u003e `enterMiniWindowingMode()`，把右键刚打开的菜单瞬间销毁并展开 Mini Window。应拦截右键整套 DOWN/UP 事件，不要送入 `mGestureDetector`。",
+      "revId": "9a89e1ff64868200d3be5d12b0d2f8a7f1929ed6",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "709f403b_ebefb2e7",
+        "filename": "service/java/org/avium/server/popupview/PinnedWindowOverlayController.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 277,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:30Z",
+      "side": 1,
+      "message": "由于 `ACTION_DOWN` 已移除 `!fromMouse` 限制、`mCheckForDragging` 对鼠标也为 `true`，此处 `(fromMouse || passedSlop(x, y))` 对鼠标跳过了 slop 检查，导致鼠标/触控板左键单击产生 1px 抖动就会立即进入 `mDragging \u003d true` 并触发 `startMovingTask()` / `showDismissView()`，建议鼠标同样走 `passedSlop(x, y)`。",
+      "revId": "9a89e1ff64868200d3be5d12b0d2f8a7f1929ed6",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a9ace3c5_e4b6a48d",
+        "filename": "service/java/org/avium/server/popupview/TaskWindowSurfaceInfo.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 257,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:30Z",
+      "side": 1,
+      "message": "`applyPadImeLiftIfNeeded()` 与上方 `clearImeOffsetIfNeeded()`（第 233 行）均未校验 `WindowConfiguration.isMiniExtWindowMode(mBridge.getWindowingMode(mTask))`，且第 598 行 `onWindowingModeChanged()` 仅在完全退出小窗（`!isPopUpWindow`）时重置 `mImeOffsetApplied \u003d false`、未在 Mini -\u003e Pinned 切换时重置。若处于 Pinned（含贴边停靠）模式收到 IME 显隐通知，会错误调用 `applyMiniSurfacePositionNow()` 覆写 `windowCrop`/`mWindowSurfaceScaleFactor` 且不同步 `PinnedWindowOverlayController`。",
+      "revId": "9a89e1ff64868200d3be5d12b0d2f8a7f1929ed6",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "d1b11ff7_576ae782",
+        "filename": "service/java/org/avium/server/popupview/TaskWindowSurfaceInfo.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 1351,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:30Z",
+      "side": 1,
+      "message": "平板新增顶部手柄拖动 Mini Window（`!isPinned`）时，`updateMoving()` 仅调用 `saveCustomMiniCenter()` 而未更新 `mPinnedWindowVerticalPosRatio`；但 `finishMoving()` 此处仍传入 `getPinnedWindowVerticalPosRatio(displayBound)`，配合 `WindowResizingAlgorithm.getCenterByBoundaryGap()` 第 445 行的 `outPos.y \u003d (int) (displayBound.height() * verticalPosRatio)`，只要窗口在屏幕内部松手（`boundaryGap.top \u003d\u003d 0 \u0026\u0026 bottom \u003d\u003d 0`），Y 坐标就会瞬间弹回 0（顶部）或上一次 Pinned 的旧比例，并随后被 `saveCustomMiniCenter(endPos, displayBound)` 保存为错误位置。对 `!isPinned` 应保留 `currentCenterPos.y`（或传入当前 Mini Window 的 Y 比例）。",
+      "revId": "9a89e1ff64868200d3be5d12b0d2f8a7f1929ed6",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "dcec5394_df270eaa",
+        "filename": "service/java/org/avium/server/popupview/WindowResizingAlgorithm.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 445,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-19T05:20:30Z",
+      "side": 1,
+      "message": "当 `getCenterByBoundaryGap()` 被 Mini Window 自由拖动调用且 `boundaryGap.top \u003d\u003d 0 \u0026\u0026 boundaryGap.bottom \u003d\u003d 0` 时，此处无条件用 `verticalPosRatio` 覆写 `outPos.y` 会丢弃 `center.y`；建议仅在 `verticalPosRatio \u003e\u003d 0f`（或显式由 Pinned 路径传入）时覆写，或由调用方对 Mini Window 传入当前 Y 比例。",
+      "revId": "9a89e1ff64868200d3be5d12b0d2f8a7f1929ed6",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
